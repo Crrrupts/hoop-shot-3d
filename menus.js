@@ -651,6 +651,50 @@ const Menus = (function () {
     }
     setInterval(applySandbox, 200);
 
+    // ---------- Pause menu ----------
+    // Open with the Menu button (top right), Esc or P. Pressing Esc while the
+    // mouse is locked only frees the mouse in the browser, so losing the lock
+    // in the middle of a match also opens the menu.
+    const pauseOverlay = $('pause-overlay');
+    function pauseGame() {
+        if (!Game.pause()) return;
+        // drop any shot being charged, so letting go of Space later does not throw
+        charging = false; power = 0; updatePowerMeter(0);
+        charging2 = false; power2 = 0;
+        pauseOverlay.style.display = 'flex';
+        $('pause-btn').blur();
+    }
+    function resumeGame() {
+        pauseOverlay.style.display = 'none';
+        Game.resume();
+        if (Game.state.options.mode !== 'sandbox') { wantLock = true; lockPointer(); }
+    }
+    function leavePaused() { pauseOverlay.style.display = 'none'; }
+    $('pause-btn').addEventListener('click', (e) => { e.stopPropagation(); pauseGame(); });
+    $('pause-resume').addEventListener('click', (e) => { e.target.blur(); resumeGame(); });
+    $('pause-restart').addEventListener('click', (e) => { e.target.blur(); leavePaused(); Game.start(); });
+    $('pause-quit').addEventListener('click', (e) => {
+        e.target.blur();
+        leavePaused();
+        Cards.previewBall = null;
+        Game.quit();
+        show('main');
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.repeat || (e.code !== 'Escape' && e.code !== 'KeyP')) return;
+        if (Game.state.mode === 'playing') pauseGame();
+        else if (Game.state.mode === 'paused') resumeGame();
+    });
+    document.addEventListener('pointerlockchange', () => {
+        if (!pointerLocked() && Game.state.mode === 'playing') pauseGame();
+    });
+    // The button only shows during a match
+    setInterval(() => {
+        const m = Game.state.mode;
+        $('pause-btn').style.display = (m === 'playing' || m === 'paused') ? 'block' : 'none';
+        if (m !== 'paused' && pauseOverlay.style.display === 'flex') leavePaused();
+    }, 150);
+
     show('main');
     return { show };
 })();

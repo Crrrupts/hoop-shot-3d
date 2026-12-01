@@ -37,7 +37,7 @@ body {
 }
 
 /* Everything drawn over the canvas sits at the stage's top-left corner */
-#ui-layer, #menu-overlay, #pick-overlay, #pick2-overlay {
+#ui-layer, #menu-overlay, #pick-overlay, #pick2-overlay, #pause-overlay {
     left: 0;
     top: 0;
 }
@@ -1034,3 +1034,39 @@ body.replaying #rival-view { display: none; }
 body.replaying-small #rival-view-label { display: none; }
 /* over the small view in the top-left corner */
 #replay-label.small { top: 134px; left: 24px; font-size: 11px; }
+
+/* ---------- Pause menu ---------- */
+#pause-btn {
+    position: absolute;
+    top: 2px;
+    right: 20px;
+    z-index: 8;
+    pointer-events: auto;           /* the UI layer lets clicks through; this button takes them */
+    font-size: 11px;
+    padding: 1px 8px;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.55);
+    border: 1px solid #888;
+    border-radius: 4px;
+    cursor: pointer;
+}
+#pause-btn:hover { background: rgba(60, 60, 70, 0.85); }
+#top-right { top: 24px; }
+
+#pause-overlay {
+    display: none;
+    position: absolute;
+    width: 800px;
+    height: 600px;
+    background: rgba(10, 10, 20, 0.8);
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    z-index: 11;
+    color: #fff;
+}
+#pause-overlay h2 { font-size: 36px; margin: 0 0 8px; letter-spacing: 2px; }
+#pause-overlay button { font-size: 16px; padding: 6px 20px; min-width: 200px; cursor: pointer; }
+#pause-overlay button.big { font-size: 20px; font-weight: bold; }
+#pause-overlay .small { color: #bbb; font-size: 13px; margin-top: 6px; }

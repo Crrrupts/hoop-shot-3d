@@ -44,6 +44,8 @@
             </div>
         </div>
 
+        <!-- Pause menu button (Esc or P also opens it) -->
+        <button id="pause-btn" title="Pause menu (Esc or P)">&#10073;&#10073; Menu</button>
         <div id="top-right" class="hud-box">
             <div id="time-display">TIME 2:00</div>
             <div id="spot-display">Spot 1, shot 1 of 5</div>
@@ -102,6 +104,15 @@
             </div>
         </div>
         <div id="effects-list-2"></div>
+    </div>
+
+    <!-- Pause menu: resume, restart or leave the match (menus.js) -->
+    <div id="pause-overlay">
+        <h2>Paused</h2>
+        <button id="pause-resume" class="big">Resume</button>
+        <button id="pause-restart">Restart</button>
+        <button id="pause-quit">Quit to Main Menu</button>
+        <p class="small">Esc or P to resume</p>
     </div>
 
     <!-- Power-up pick: the game pauses and you choose one of two cards -->

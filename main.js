@@ -132,9 +132,10 @@
         last = now;
 
         Game.update(dt);
-        Replay.record(dt);              // remember where the balls are, for instant replays
+        const paused = Game.state.mode === 'paused';
+        if (!paused) Replay.record(dt); // remember where the balls are, for instant replays
         Replay.update(dt);
-        if (Game.state.mode !== 'picking') Effects.update(dt);
+        if (Game.state.mode !== 'picking' && !paused) Effects.update(dt);
         Camera.update(dt);
 
         const player = Game.player, rival = Game.rival, two = Game.state.twoPlayer;

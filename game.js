@@ -1089,6 +1089,13 @@ const Game = (function () {
     function clearBalls() { player.balls = []; player.pending = []; player.queue = []; }
     // Leave the match and go back to the menus
     function quit() { state.mode = 'menu'; player.balls = []; rival.balls = []; player.queue = []; rival.queue = []; hud('updateEffects', []); }
+    // Pause menu (menus.js): everything stops, clock, balls and rival, until resume()
+    function pause() {
+        if (state.mode !== 'playing') return false;
+        state.mode = 'paused';
+        return true;
+    }
+    function resume() { if (state.mode === 'paused') state.mode = 'playing'; }
 
     // Called every frame by main.js
     function update(dt) {
@@ -1192,7 +1199,7 @@ const Game = (function () {
         state, player, rival, SPOTS, SETTINGS, TIERS, RIVALS, SEED_RANGE,
         start, shoot, shoot2, update, on,
         spotPosition, shotVelocity, makeWindow, tierFor, pointsFor, perfectAim, powerZone, aimZone, makeWindowFull, greenZone, zoneVisible, aimShake, lean, fanFavorite, heatTier, pullFans,
-        throwBall, applyCard, choosePick, opponentOf, setCourt, forcePick, clearBalls, quit, tutorialMoneySpot, seededRandom
+        throwBall, applyCard, choosePick, opponentOf, setCourt, forcePick, clearBalls, quit, pause, resume, tutorialMoneySpot, seededRandom
     };
     return api;
 })();
