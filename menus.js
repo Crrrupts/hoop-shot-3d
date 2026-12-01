@@ -662,6 +662,7 @@ const Menus = (function () {
         charging = false; power = 0; updatePowerMeter(0);
         charging2 = false; power2 = 0;
         pauseOverlay.style.display = 'flex';
+        unlockPointer();
         $('pause-btn').blur();
     }
     function resumeGame() {
@@ -689,6 +690,22 @@ const Menus = (function () {
         if (!pointerLocked() && Game.state.mode === 'playing') pauseGame();
     });
     // The button only shows during a match
+    // While the mouse is locked the real pointer is hidden, so the crosshair
+    // is the pointer: aim it at the Menu button and click to pause.
+    const pauseBtn = $('pause-btn');
+    function crosshairOnMenu() {
+        if (!pointerLocked() || Game.state.mode !== 'playing') return false;
+        const c = gameCanvas.getBoundingClientRect(), r = pauseBtn.getBoundingClientRect(), k = Layout.scale();
+        const x = c.left + crosshairs[0].x * k, y = c.top + crosshairs[0].y * k;
+        return x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 6 && y <= r.bottom + 6;
+    }
+    gameCanvas.addEventListener('mousedown', (e) => {
+        if (crosshairOnMenu()) { e.preventDefault(); e.stopImmediatePropagation(); pauseGame(); }
+    }, true);
+    (function hoverLoop() {
+        pauseBtn.classList.toggle('hover', crosshairOnMenu());
+        requestAnimationFrame(hoverLoop);
+    })();
     setInterval(() => {
         const m = Game.state.mode;
         $('pause-btn').style.display = (m === 'playing' || m === 'paused') ? 'block' : 'none';
