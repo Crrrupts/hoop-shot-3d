@@ -82,13 +82,21 @@ const Net = (function () {
     // the two can try to connect directly. When a network keeps devices apart
     // (common on school, work and guest Wi-Fi, and on some home routers) no
     // direct line is possible, and a relay (TURN) server has to pass the
-    // messages along. PeerJS's own free relay no longer exists, so a relay is
-    // added here: { urls: ['turn:...'], username: '...', credential: '...' }.
-    // Its login is public in this file, so use one made only for this game.
-    const RELAYS = [];
+    // messages along. PeerJS's own free relay no longer exists, so this uses
+    // the team's free Metered relay (metered.ca, workspace hoopshot3d, the
+    // "Hoop Shot 3D game" credential; free plan: 500 MB a month, hard-capped,
+    // so it can never cost money). Its login is public in this file on
+    // purpose: it is made only for this game. If it gets abused or runs out,
+    // make a new credential in the Metered dashboard and paste it here.
+    // Port 443 over TCP / TLS (turns:) gets through most strict networks.
+    const RELAY_LOGIN = { username: '1f4eaf4dfe4d44300c931eb1', credential: 'cHedwbXmoyeq1OkL' };
+    const RELAYS = [
+        Object.assign({ urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp'] }, RELAY_LOGIN),
+        Object.assign({ urls: ['turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'] }, RELAY_LOGIN)
+    ];
     const ICE_SERVERS = [
         { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
-        { urls: 'stun:stun.cloudflare.com:3478' }
+        { urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.relay.metered.ca:80'] }
     ].concat(RELAYS);
     const PEER_OPTIONS = { config: { iceServers: ICE_SERVERS } };
     const PING_EVERY = 2000;            // ms
