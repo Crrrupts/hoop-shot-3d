@@ -6,8 +6,7 @@
 // of the game, and its name and effect stay on screen. It does nothing until
 // it shows up. Never in the campaign.
 //
-// The real modifiers are still being designed by Justin. To add one, add an
-// object to LIST:
+// To add a modifier, add an object to LIST:
 //   id     a short name used in code
 //   name   shown on the reel and the HUD
 //   text   one line saying what it does, shown on screen
@@ -18,15 +17,35 @@
 
 const Modifiers = (function () {
 
+    // Justin's 10 modifiers (docs/powerups-v2.md). Most are checked in game.js
+    // with hasMod('id'); a few also have a start().
     const LIST = [
-        // PLACEHOLDER so the roll, the reel and the on-screen text can be tested.
-        // It changes nothing. Replace it with the real modifiers.
-        { id: 'placeholder', name: 'Placeholder Modifier', placeholder: true,
-          text: 'PLACEHOLDER (real modifiers coming): nothing changes this game' }
+        { id: 'permanent', name: 'Permanent Power-ups',
+          text: 'Every power-up lasts all game, even ones that ran out',
+          start: (game) => game.makeAllPermanent() },
+        { id: 'banknight', name: 'Bank Night',
+          text: 'Bank shots are worth x2 points' },
+        { id: 'legend',    name: 'Legend Night',
+          text: 'Every pick is legendary' },
+        { id: 'streak',    name: 'Streak',
+          text: 'The longest streak of the game wins, not the score' },
+        { id: 'nogreen',   name: 'No Green',
+          text: 'No green windows for anyone' },
+        { id: 'hotcrowd',  name: 'Hot Crowd',
+          text: 'The fan meter moves twice as fast and counts twice as much' },
+        { id: 'double',    name: 'Double',
+          text: 'Every pick shows 4 cards and you take 2' },
+        { id: 'crunch',    name: 'Crunch Time',
+          text: 'Always 1 minute of overtime, with a free legendary at its start and at 30s' },
+        { id: 'rightwrong', name: 'Right Is Wrong',
+          text: 'Misses count as makes and makes count as misses' },
+        { id: 'chance',    name: 'Take a Chance',
+          text: 'Reroll a card: a higher rarity, or you lose it' }
     ];
 
     // Which of the first four picks the modifier shows up at (percent).
-    const SHOW_AT = [15, 20, 50, 15];       // pick 1, pick 2, pick 3, pick 4
+    // Most likely the 2nd pick. Justin: change these numbers freely (they must add up to 100).
+    const SHOW_AT = [15, 50, 20, 15];       // pick 1, pick 2, pick 3, pick 4
 
     // Choose the pick number (1-4) the modifier will show up at. random() is 0..1.
     function rollShowAt(random) {

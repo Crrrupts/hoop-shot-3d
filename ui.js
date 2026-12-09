@@ -147,7 +147,7 @@ function updateEffects(effects) {
     effectsEl.innerHTML = html;
 }
 
-// Sweet Spot power-up: green band on the power meter from lo% to hi% (null hides it)
+// The green zone on the power meter, from lo% to hi% (null hides it)
 // zone = { lo, hi } in percent, or null to hide: the green band on the
 // meter, the power that scores for where you are aiming right now.
 // which: 0 = your meter, 1 = Player 2's meter
@@ -217,7 +217,10 @@ function placeMark(el, position) {
 // A card can be chosen as soon as it has landed. The whole spin takes
 // 1.5 seconds of the 15 second pick.
 const pickOverlay = document.getElementById('pick-overlay');
-const pickCards = { buff: document.getElementById('pick-buff'), sabotage: document.getElementById('pick-sabotage') };
+const pickCards = {
+    buff: document.getElementById('pick-buff'), sabotage: document.getElementById('pick-sabotage'),
+    buff2: document.getElementById('pick-buff2'), sabotage2: document.getElementById('pick-sabotage2')      // (Double modifier)
+};
 const RARITY_NAMES = ['common', 'rare', 'epic', 'legendary', 'mythic'];
 const REEL_LAND = [1.0, 1.5];           // seconds until the left and right cards land
 let pickChoose = null;
@@ -271,12 +274,39 @@ function spinReel(el, card, landAt, onLand) {
     }
 }
 
+// The card slots of a pick: two cards, or four with the Double modifier
+function pickSlots(cards) {
+    return cards.buff2 !== undefined ? ['buff', 'sabotage', 'buff2', 'sabotage2'] : ['buff', 'sabotage'];
+}
+const SLOT_LAND = { buff: 1.0, sabotage: 1.5, buff2: 1.25, sabotage2: 1.75 };     // seconds until each card lands
+
 function showPick(pick, choose) {
     stopReels();
     pickChoose = choose;
     pickOverlay.style.display = 'flex';
-    spinReel(pickCards.buff, pick.buff, REEL_LAND[0]);
-    spinReel(pickCards.sabotage, pick.sabotage, REEL_LAND[1]);
+    const slots = pickSlots(pick), four = slots.length === 4;
+    document.getElementById('pick-cards').classList.toggle('four', four);
+    document.getElementById('pick-title').textContent = four ? 'Power-up! Pick two' : 'Power-up! Pick one';
+    for (const slot of ['buff2', 'sabotage2']) pickCards[slot].style.display = four ? '' : 'none';
+    slots.forEach((slot, i) => {
+        const el = pickCards[slot];
+        el.classList.remove('chosen', 'not-chosen', 'lost');
+        el.querySelector('.pick-key').textContent = (four ? 'Press ' + (i + 1) : i ? 'Right arrow or 2' : 'Left arrow or 1') +
+            (pick.reroll ? ' | Shift+' + (i + 1) + ': reroll' : '');
+        spinReel(el, pick[slot], SLOT_LAND[slot]);
+    });
+    // Take a Chance: a reroll button under each card
+    const rerolls = document.getElementById('pick-rerolls');
+    rerolls.innerHTML = '';
+    if (pick.reroll) {
+        slots.forEach((slot, i) => {
+            const b = document.createElement('button');
+            b.textContent = 'Reroll ' + (i + 1);
+            b.dataset.slot = slot;
+            b.addEventListener('click', () => Game.rerollPick(slot));
+            rerolls.appendChild(b);
+        });
+    }
 }
 
 function hidePick() {
@@ -293,37 +323,41 @@ function updatePickTimer(fraction) {
     document.getElementById('pick2-timer-fill').style.width = (fraction * 100) + '%';
 }
 
-function choosePickCard(side) {
-    if (!pickChoose || pickCards[side].dataset.landed !== 'yes') return;     // wait for that card to land
-    pickChoose(side);
+function choosePickCard(slot) {
+    if (!pickChoose || pickCards[slot].dataset.landed !== 'yes') return;     // wait for that card to land
+    pickChoose(slot);
 }
-pickCards.buff.addEventListener('click', () => choosePickCard('buff'));
-pickCards.sabotage.addEventListener('click', () => choosePickCard('sabotage'));
+for (const slot of ['buff', 'sabotage', 'buff2', 'sabotage2']) pickCards[slot].addEventListener('click', () => choosePickCard(slot));
+const DIGIT_SLOTS = { Digit1: 'buff', Digit2: 'sabotage', Digit3: 'buff2', Digit4: 'sabotage2' };
+const ARROW_SLOTS = { ArrowLeft: 'buff', ArrowRight: 'sabotage', ArrowUp: 'buff2', ArrowDown: 'sabotage2' };
 document.addEventListener('keydown', (e) => {
     if (pick2Choose) {
-        // two-player: Player 1 uses 1 / 2, Player 2 uses the arrow keys
-        const pickFor = (who, side) => {
-            const el = document.querySelector(`#pick2-${who === Game.player ? 'player' : 'rival'} .pick-card[data-side="${side}"]`);
-            if (el && el.dataset.landed === 'yes') pick2Choose(side, who);
+        // two-player: Player 1 uses 1-4, Player 2 the arrow keys; Shift + key rerolls (Take a Chance)
+        const pickFor = (who, slot) => {
+            const el = document.querySelector(`#pick2-${who === Game.player ? 'player' : 'rival'} .pick-card[data-slot="${slot}"]`);
+            if (!el || el.dataset.landed !== 'yes') return;
+            if (e.shiftKey) Game.rerollPick(slot, who); else pick2Choose(slot, who);
         };
-        if (e.code === 'Digit1') pickFor(Game.player, 'buff');
-        if (e.code === 'Digit2') pickFor(Game.player, 'sabotage');
-        if (e.code === 'ArrowLeft') pickFor(Game.rival, 'buff');
-        if (e.code === 'ArrowRight') pickFor(Game.rival, 'sabotage');
+        if (DIGIT_SLOTS[e.code]) pickFor(Game.player, DIGIT_SLOTS[e.code]);
+        if (ARROW_SLOTS[e.code]) pickFor(Game.rival, ARROW_SLOTS[e.code]);
         return;
     }
-    if (e.code === 'ArrowLeft' || e.code === 'Digit1') choosePickCard('buff');
-    if (e.code === 'ArrowRight' || e.code === 'Digit2') choosePickCard('sabotage');
+    if (!pickChoose) return;
+    const slot = DIGIT_SLOTS[e.code] || (e.code === 'ArrowLeft' ? 'buff' : e.code === 'ArrowRight' ? 'sabotage' : null);
+    if (!slot || pickCards[slot].style.display === 'none') return;
+    if (e.shiftKey) { if (pickCards[slot].dataset.landed === 'yes') Game.rerollPick(slot); }
+    else choosePickCard(slot);
 });
 
 // ---------- Two-player pick screen ----------
 // pick = { buff, sabotage (Player 1's cards), p2: { buff, sabotage } }
+// (buff2 and sabotage2 too with the Double modifier.)
 // Both players' cards spin at once, the left ones landing first.
 const pick2Overlay = document.getElementById('pick2-overlay');
 let pick2Choose = null;
 
-function smallCard(card, key) {
-    return `<div class="pick-card small ${card.rarity}" data-side="${card.side}">` +
+function smallCard(card, slot, key) {
+    return `<div class="pick-card small ${card.rarity}" data-side="${card.side}" data-slot="${slot}">` +
         `<span class="pick-side">${card.side === 'buff' ? 'BUFF FOR YOU' : 'SABOTAGE THEM'}</span>` +
         `<span class="pick-rarity"></span><span class="pick-name"></span><span class="pick-text"></span>` +
         `<span class="pick-key">${key}</span></div>`;
@@ -333,20 +367,51 @@ function showPick2(pick, choose) {
     stopReels();
     pick2Choose = choose;
     pick2Overlay.style.display = 'flex';
-    const p1 = document.querySelector('#pick2-player .pick2-cards'), p2 = document.querySelector('#pick2-rival .pick2-cards');
-    p1.innerHTML = smallCard(pick.buff, 'Press 1') + smallCard(pick.sabotage, 'Press 2');
-    p2.innerHTML = smallCard(pick.p2.buff, 'Left arrow') + smallCard(pick.p2.sabotage, 'Right arrow');
-    spinReel(p1.children[0], pick.buff, REEL_LAND[0]);
-    spinReel(p1.children[1], pick.sabotage, REEL_LAND[1]);
-    spinReel(p2.children[0], pick.p2.buff, REEL_LAND[0]);
-    spinReel(p2.children[1], pick.p2.sabotage, REEL_LAND[1]);
+    const slots = pickSlots(pick), four = slots.length === 4;
+    const keys1 = ['1', '2', '3', '4'], keys2 = ['Left', 'Right', 'Up', 'Down'];
+    const sets = [[document.querySelector('#pick2-player .pick2-cards'), pick, keys1],
+        [document.querySelector('#pick2-rival .pick2-cards'), pick.p2, keys2]];
+    for (const [box, cards, keys] of sets) {
+        box.classList.toggle('four', four);
+        box.innerHTML = slots.map((slot, i) => smallCard(cards[slot], slot, (four ? '' : 'Press ') + keys[i])).join('');
+        slots.forEach((slot, i) => spinReel(box.children[i], cards[slot], SLOT_LAND[slot]));
+    }
+    const how = four ? 'pick two' : 'pick one';
+    document.querySelector('#pick2-overlay h2').textContent = 'Power-up! Each player ' + how +
+        (pick.reroll ? ' (Shift + your key: reroll)' : '');
+    document.querySelector('#pick2-player .pick2-who').textContent = 'PLAYER 1: press ' + (four ? '1 to 4' : '1 or 2');
+    document.querySelector('#pick2-rival .pick2-who').textContent = 'PLAYER 2: ' + (four ? 'arrow keys' : 'press Left or Right arrow');
 }
 
-// Show which card a player locked in. who is 'player' or 'rival'.
-function markPick2(who, side) {
-    for (const el of document.querySelectorAll(`#pick2-${who} .pick-card`)) {
-        el.classList.add(el.dataset.side === side ? 'chosen' : 'not-chosen');
+// The card element for one player's slot (who is 'player' or 'rival')
+function pickCardEl(who, slot) {
+    if (pick2Choose) return document.querySelector(`#pick2-${who} .pick-card[data-slot="${slot}"]`);
+    return who === 'player' ? pickCards[slot] : null;
+}
+// Show which card a player took. done: they have taken all their cards.
+function markPick(who, slot, done) {
+    const el = pickCardEl(who, slot);
+    if (el) el.classList.add('chosen');
+    if (!done || !pick2Choose) return;
+    for (const other of document.querySelectorAll(`#pick2-${who} .pick-card`)) {
+        if (!other.classList.contains('chosen')) other.classList.add('not-chosen');
     }
+}
+// Take a Chance: a card was rerolled. card = the new, higher card, or null (lost).
+function showReroll(who, slot, card) {
+    const el = pickCardEl(who, slot);
+    if (!el) return;
+    if (card) {
+        spinReel(el, card, 0.8);
+    } else {
+        el.dataset.landed = '';
+        el.classList.add('lost');
+        el.querySelector('.pick-name').textContent = 'LOST';
+        el.querySelector('.pick-text').textContent = 'The reroll was not higher';
+        playSound('groan');
+    }
+    const button = document.querySelector(`#pick-rerolls button[data-slot="${slot}"]`);
+    if (button && who === 'player') button.disabled = true;
 }
 
 // ---------- Two-player HUD ----------

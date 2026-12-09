@@ -116,7 +116,7 @@ const Game = (function () {
             spot: 3,
             balls: [],                  // balls in the air or bouncing
             queue: [],                  // balls waiting to be counted, in throw order (see settle)
-            pending: [],                // delayed throws (Double Ball's second ball)
+            pending: [],                // throws that leave a moment later (Five Ball's extra balls, Clone's copy)
             effects: {},                // active power-ups (see powerups.js)
             received: [],               // every card that landed on this shooter: { card, scale } (Permanent Power-ups)
             hoopClock: 0,
@@ -303,7 +303,7 @@ const Game = (function () {
 
     // The widest range of power that scores from a spot with a given aim.
     // Returns { lo, hi, best } in percent, or null if nothing scores.
-    // Used for the Sweet Spot zone on the meter and for the rival's aim.
+    // Used for the green zone on the meter and for the rival's aim.
     // options (optional): { rimScale, wind } passed on to Physics.wouldScore.
     function makeWindow(shooter, spotNumber, aimX, aimY, options) {
         const pos = spotPosition(spotNumber, shooter);
@@ -483,7 +483,7 @@ const Game = (function () {
     function pullFans(shooter, amount) {
         if (state.practice) return;                     // no crowd swings in the tutorial or sandbox
         const before = fanFavorite();
-        state.fans = Math.max(-1, Math.min(1, state.fans + (shooter === player ? amount : -amount)));
+        state.fans = Math.max(-1, Math.min(1, state.fans + (shooter === player ? amount : -amount) * crowdWeight()));     // (Hot Crowd: x2)
         keepFans();
         const after = fanFavorite();
         if (after !== before) {
@@ -511,15 +511,16 @@ const Game = (function () {
     // real (optional): true = where the zone really is, ignoring Green Shift's move
     function greenZone(shooter, aimX, aimY, real) {
         if (PU.has(shooter, 'greengone')) return null;                  // Green Gone: no green window at all
+        if (hasMod('nogreen')) return null;                             // the No Green match modifier
         const zone = aimZone(shooter, aimX, aimY);
         if (!zone) return null;
         let lo = zone.lo, hi = zone.hi;
-        let bonus = Math.max(0, lean(shooter)) * SETTINGS.fans.zoneBonus;
+        let bonus = Math.max(0, lean(shooter)) * SETTINGS.fans.zoneBonus * crowdWeight();
         if (PU.has(shooter, 'placeholder')) bonus += 4;                 // the placeholder mythic
         lo -= bonus; hi += bonus;
         // the opponent's crowd On Fire (from a full meter) shrinks your zone for as long as it lasts
         if (opponentOf(shooter).crowdFire) {
-            const cut = (hi - lo) * SETTINGS.fans.shrink / 2;
+            const cut = (hi - lo) * Math.min(0.9, SETTINGS.fans.shrink * crowdWeight()) / 2;
             lo += cut; hi -= cut;
         }
         // green window cards: bigger (+power) or smaller (-power), around its middle
@@ -590,12 +591,13 @@ const Game = (function () {
             points += PU.power(shooter, 'momentum') * Math.max(0, shooter.streak - 1);
         if (PU.has(shooter, 'doublepts')) points *= 2;                  // Double Points
         if (info.jackpot) points *= 5;                                  // Jackpot (rolled in basket)
+        if (info.bank && hasMod('banknight')) points *= 2;              // the Bank Night match modifier
         if (perks.comeback) points *= perks.comeback;                   // Comeback: the shot after a miss is x3
         if (PU.has(shooter, 'triple') && shooter.streak > 0 && shooter.streak % 3 === 0)
             points *= PU.power(shooter, 'triple');                      // Triple Threat: every 3rd make in a row x3
         if (state.moneyRack > 0) points *= 2;                           // Money Rack bonus round
         if ((spot && spot === shooter.moneySpot) || perks.asMoney) points *= 2;    // the money spot (or Spot Up)
-        // the doubles multiply together (Inferno x Golden Ball x Money Rack x money
+        // the doubles multiply together (Inferno x Double Points x Money Rack x money
         // spot could reach 64), so a single basket is capped
         points = Math.min(points, SETTINGS.maxBasket);
         // - penalties last
@@ -667,7 +669,9 @@ const Game = (function () {
     function settle(shooter) {
         while (shooter.queue.length && shooter.queue[0].outcome) {
             const ball = shooter.queue.shift();
-            if (ball.outcome.make) basket(ball, ball.outcome.info);
+            // the Right Is Wrong match modifier: makes count as misses and misses as makes
+            const make = hasMod('rightwrong') ? !ball.outcome.make : ball.outcome.make;
+            if (make) basket(ball, ball.outcome.make ? ball.outcome.info : { swish: false, bank: false });
             else miss(ball);
         }
     }
@@ -1006,8 +1010,9 @@ const Game = (function () {
         if (behind > 0) chance += Math.min(SETTINGS.rivalSwingMax, behind * SETTINGS.rivalCatchUp);
         if (behind < -10) chance -= Math.min(SETTINGS.rivalSwingMax, (-behind - 10) * SETTINGS.rivalEaseOff);
         // the crowd: backing the rival helps it, your full meter hurts it
-        chance += 0.06 * Math.max(0, lean(rival));
-        if (player.crowdFire) chance -= 0.05;
+        chance += 0.06 * crowdWeight() * Math.max(0, lean(rival));
+        if (player.crowdFire) chance -= 0.05 * crowdWeight();
+        if (hasMod('nogreen')) chance -= 0.10;             // No Green: the person lost their green, so the AI is a little worse too
         // power-ups change how well the rival shoots: each card's ai number
         // (powerups.js). The AI has no screen or meter, so a sabotage that only
         // changes what a person sees (fog, darkness, shaking...) lowers its chance instead.
@@ -1056,13 +1061,15 @@ const Game = (function () {
         // Slippery Ball still change the real result because the real throw
         // uses the real hoop.
         const wantMake = state.twist === 'tutorialRace' ? tutorialRivalMakes() : Math.random() < rivalMakeChance();
+        // Right Is Wrong: to score, the ball has to miss
+        const goIn = hasMod('rightwrong') ? !wantMake : wantMake;
         // in the tutorial race Coach hurries when you pull away
         if (state.twist === 'tutorialRace' && !state.overtime && player.score - rival.score > 4) rival.ai.timer = 0.6;
         const pos = spotPosition(rival.spot, rival);
         const test = { rimScale: normalRim.rimScale, wind: wind };
         let power = aim.best, aimX = windAim;
         for (let tries = 0; tries < 12; tries++) {
-            if (wantMake) {
+            if (goIn) {
                 const spread = windy ? 5 : 0;
                 power = randomBetween(aim.lo - spread, aim.hi + spread);
                 aimX = windAim + (windy ? randomBetween(-0.2, 0.2) : 0);
@@ -1072,40 +1079,59 @@ const Game = (function () {
                 aimX = windAim + randomBetween(-0.4, 0.4);
             }
             const scores = Physics.wouldScore(rival.hoop, pos, shotVelocity(rival.spot, power, aimX, 0, 0), test);
-            if (scores === wantMake) break;
+            if (scores === goIn) break;
         }
-        throwBall(rival, power, aimX, 0, 0, wantMake);       // (a make counts as released in the green)
+        throwBall(rival, power, aimX, 0, 0, goIn);       // (a make counts as released in the green)
     }
 
     // ---------- Power-up picks ----------
+    // A set of cards for one player's pick: { buff, sabotage, row, rerolled }.
+    // The Double modifier adds buff2 and sabotage2 (4 cards, take 2).
+    function dealCards(row, random, extra) {
+        const cards = { row: row, rerolled: {} };
+        cards.buff = PU.rollCard('buff', row, null, random);
+        cards.sabotage = PU.rollCard('sabotage', row, null, random);
+        if (extra) {
+            cards.buff2 = PU.rollCard('buff', row, null, random);
+            cards.sabotage2 = PU.rollCard('sabotage', row, null, random);
+        }
+        return cards;
+    }
+    // The card slots in a set of cards
+    function slotsOf(cards) {
+        return cards.buff2 !== undefined ? ['buff', 'sabotage', 'buff2', 'sabotage2'] : ['buff', 'sabotage'];
+    }
+    // The odds for a shooter's pick. Every mode uses the same odds (powerups.js).
+    // A player who skipped their last pick gets the better "after a skip" odds.
+    // Legend Night (modifier): every pick is legendary (mythics are on hold).
+    const LEGENDARY_ROW = [0, 0, 0, 100, 0];
+    function pickRow(shooter) {
+        if (hasMod('legend') && !state.overtime) return LEGENDARY_ROW;
+        return PU.oddsRow(state.pickNumber, state.overtime, shooter.skippedLast);
+    }
+
     function startPick() {
         state.pickNumber++;
-        // Every mode uses the same odds (powerups.js). A player who skipped
-        // their last pick gets the better "after a skip" odds this time.
-        const row = PU.oddsRow(state.pickNumber, state.overtime, player.skippedLast);
+        // the match modifier shows up once, at the pick chosen at the start (Quick
+        // Match and 2 Players). It is decided before the cards, so it already
+        // counts for this pick (Legend Night, Double, Take a Chance).
+        const reveal = state.modifierAt && state.pickNumber === state.modifierAt && !state.modifier;
+        if (reveal) useModifier(Mods.roll(seededRandom(state.seed + 104729)));
         const random = pickRandom();
-        state.pick = {
-            buff: PU.rollCard('buff', row, null, random),
-            sabotage: PU.rollCard('sabotage', row, null, random),
+        const extra = hasMod('double');
+        state.pick = Object.assign(dealCards(pickRow(player), random, extra), {
             random: random,             // the rival's card at this pick comes from the same stream
             timeLeft: SETTINGS.pickChooseTime,
-            row: row
-        };
+            need: extra ? 2 : 1,        // how many cards each player takes (2 with the Double modifier)
+            reroll: hasMod('chance'),   // Take a Chance: each card can be rerolled once
+            chosen: { player: [], rival: [] },              // the slots each player has taken
+            done: { player: false, rival: !state.twoPlayer }
+        });
+        if (reveal) state.pick.modifier = state.modifier;
         // the tutorial's first overtime pick always offers the (placeholder) mythic
         if (state.twist === 'tutorialRace' && state.overtime && !PU.has(player, 'placeholder')) state.pick.buff = PU.byId('placeholder');
-        if (state.twoPlayer) {
-            // Player 2 gets their own two cards; the game waits for both players
-            const row2 = PU.oddsRow(state.pickNumber, state.overtime, rival.skippedLast);
-            state.pick.p2 = { buff: PU.rollCard('buff', row2, null, random), sabotage: PU.rollCard('sabotage', row2, null, random) };
-            state.pick.chosen = { player: null, rival: null };
-        }
-        // the match modifier rolls once, at the pick chosen at the start (Quick Match and 2 Players)
-        if (state.modifierAt && state.pickNumber === state.modifierAt && !state.modifier) {
-            state.modifier = Mods.roll(seededRandom(state.seed + 104729));
-            state.pick.modifier = state.modifier;
-            if (state.modifier.start) state.modifier.start(api);
-            emit('modifier', { modifier: state.modifier });
-        }
+        // two players: Player 2 gets their own cards; the game waits for both players
+        if (state.twoPlayer) state.pick.p2 = dealCards(pickRow(rival), random, extra);
         state.mode = 'picking';         // the game pauses until a card is chosen
         // let go of the power meters (input.js variables)
         if (typeof charging !== 'undefined') { charging = false; power = 0; charging2 = false; power2 = 0; }
@@ -1115,29 +1141,35 @@ const Game = (function () {
         if (state.pick.modifier) hud('showModifierReel', state.pick.modifier);
     }
 
-    // side is 'buff' (left card), 'sabotage' (right card) or 'skip' (the
-    // timer ran out: no card, but better odds at your next pick).
+    // slot is 'buff' (left card) or 'sabotage' (right card), 'buff2' or
+    // 'sabotage2' with the Double modifier, 'skip' (the timer ran out: no card,
+    // but better odds next time) or 'lost' (Take a Chance lost every card).
     // who is the shooter choosing (two-player); it defaults to you.
-    function choosePick(side, who) {
+    function choosePick(slot, who) {
         if (state.mode !== 'picking') return;
-        const row = state.pick.row;
-        if (state.twoPlayer) {
-            const key = who === rival ? 'rival' : 'player';
-            if (state.pick.chosen[key]) return;             // already chose
-            state.pick.chosen[key] = side;
-            hud('markPick2', key, side);
-            if (!state.pick.chosen.player || !state.pick.chosen.rival) return;     // wait for the other player
-            takeCard(player, state.pick, state.pick.chosen.player);
-            takeCard(rival, state.pick.p2, state.pick.chosen.rival);
+        const pick = state.pick, key = who === rival ? 'rival' : 'player';
+        const cards = key === 'rival' ? pick.p2 : pick;
+        if (pick.done[key]) return;                         // already chose
+        const taken = pick.chosen[key];
+        if (slot === 'skip' || slot === 'lost') {
+            if (!taken.length) taken.push(slot);            // (after one card of two, time up just ends it)
+            pick.done[key] = true;
         } else {
-            takeCard(player, state.pick, side);
-            if (side === 'sabotage') player.sabotagesUsed++;    // campaign: a star for winning without sabotage
-            // the rival picks a card at the same time
-            if (rival.ai && rival.ai.maxRarity) {
+            if (!cards || !cards[slot] || taken.includes(slot)) return;      // lost to a reroll, or taken already
+            taken.push(slot);
+            const left = slotsOf(cards).filter((s) => cards[s] && !taken.includes(s));
+            pick.done[key] = taken.length >= pick.need || !left.length;
+        }
+        hud('markPick', key, slot, pick.done[key]);
+        if (!pick.done.player || !pick.done.rival) return;      // wait for the other player (or the second card)
+        takeCards(player, pick, pick.chosen.player);
+        if (state.twoPlayer) takeCards(rival, pick.p2, pick.chosen.rival);
+        else if (rival.ai && rival.ai.maxRarity) {
+            // the rival picks at the same time (as many cards as you)
+            for (let i = 0; i < pick.need; i++) {
                 // the final boss uses a sabotage every pick
-                const random = state.pick.random;
-                const rivalSide = state.twist === 'sabotageEveryPick' || random() < 0.5 ? 'sabotage' : 'buff';
-                const card = PU.rollCard(rivalSide, row, rival.ai.maxRarity, random);
+                const rivalSide = state.twist === 'sabotageEveryPick' || pick.random() < 0.5 ? 'sabotage' : 'buff';
+                const card = PU.rollCard(rivalSide, pick.row, rival.ai.maxRarity, pick.random);
                 applyCard(card, rival);
                 hud('showToast', rival.name + ' picked ' + card.name + (card.side === 'sabotage' ? ' on you!' : ''), card.side);
             }
@@ -1148,15 +1180,72 @@ const Game = (function () {
         hud('hidePick');
     }
 
-    // Give a shooter the card they chose, or the skip bonus if they chose nothing
-    function takeCard(shooter, cards, side) {
-        if (side === 'skip') {
+    // Take a Chance modifier: reroll one card (once). A higher rarity replaces
+    // it; the same or lower and the card is lost. who defaults to you.
+    function rerollPick(slot, who) {
+        if (state.mode !== 'picking' || !state.pick.reroll) return;
+        const key = who === rival ? 'rival' : 'player';
+        const cards = key === 'rival' ? state.pick.p2 : state.pick;
+        if (!cards || state.pick.done[key] || !cards[slot] || cards.rerolled[slot] || state.pick.chosen[key].includes(slot)) return;
+        cards.rerolled[slot] = true;
+        const old = cards[slot];
+        const next = PU.rollCard(old.side, cards.row, null, state.pick.random);
+        const higher = next && PU.RARITIES.indexOf(next.rarity) > PU.RARITIES.indexOf(old.rarity);
+        cards[slot] = higher ? next : null;
+        emit('reroll', { who: who || player, slot: slot, card: cards[slot], old: old });
+        hud('showReroll', key, slot, cards[slot]);
+        // nothing left to take: this pick is lost
+        if (!slotsOf(cards).some((s) => cards[s] && !state.pick.chosen[key].includes(s))) choosePick('lost', who);
+    }
+
+    // Give a shooter the cards they chose (a list of slots), or the skip bonus
+    // if they chose nothing
+    function takeCards(shooter, cards, slots) {
+        if (slots[0] === 'skip') {
             shooter.skippedLast = true;         // next pick only: the "after a skip" odds
             if (shooter === player && !state.twoPlayer) hud('showToast', 'No pick: better odds next time', 'buff');
-        } else {
-            shooter.skippedLast = false;
-            shooter.cardsUsed.push(cards[side]);        // for the post-game stats
-            applyCard(cards[side], shooter);
+            return;
+        }
+        shooter.skippedLast = false;
+        for (const slot of slots) {
+            if (slot === 'lost') {
+                if (shooter === player && !state.twoPlayer) hud('showToast', 'Rerolls lost: no card this time', 'sabotage');
+                continue;
+            }
+            const card = cards[slot];
+            shooter.cardsUsed.push(card);       // for the post-game stats
+            if (shooter === player && !state.twoPlayer && card.side === 'sabotage') player.sabotagesUsed++;    // campaign: a star for winning without sabotage
+            applyCard(card, shooter);
+        }
+    }
+
+    // ---------- Match modifiers (modifiers.js) ----------
+    function hasMod(id) { return !!state.modifier && state.modifier.id === id; }
+    // The modifier shows up: it counts for both players for the rest of the game
+    function useModifier(modifier) {
+        state.modifier = modifier;
+        if (modifier.start) modifier.start(api);
+        emit('modifier', { modifier: modifier });
+    }
+    // Permanent Power-ups: every effect now never runs out, and every card that
+    // landed earlier comes back for good (instant cards cannot)
+    function makeAllPermanent() {
+        state.permanentCards = true;
+        for (const shooter of [player, rival]) {
+            for (const id in shooter.effects) shooter.effects[id].permanent = true;
+            for (const got of shooter.received) {
+                if (got.card.kind !== 'instant' && !shooter.effects[got.card.id]) PU.addEffect(shooter, got.card, got.scale, true);
+            }
+        }
+    }
+    // Hot Crowd: the fan meter moves twice as fast and counts twice as much
+    function crowdWeight() { return hasMod('hotcrowd') ? 2 : 1; }
+    // Crunch Time: a free legendary boost for both players
+    function giveLegendaries() {
+        for (const shooter of [player, rival]) {
+            const card = PU.rollCard('buff', LEGENDARY_ROW, null, pickRandom());
+            applyCard(card, shooter);
+            hud('showToast', 'Crunch Time: ' + (shooter === player && !state.twoPlayer ? 'you get ' : shooter.name + ' gets ') + card.name, 'buff');
         }
     }
 
@@ -1243,7 +1332,7 @@ const Game = (function () {
     // Lasting cards that also do something the moment they land
     function landCard(card, target) {
         if (card.id === 'cold') {
-            // Cold Streak: they cool off right away (this also covers the old Extinguisher)
+            // Cold Streak: they cool off right away
             target.streak = 0;
             target.crowdFire = false;
         } else if (card.id === 'shift') {
@@ -1354,6 +1443,7 @@ const Game = (function () {
         // codes, which are Quick Matches). Which pick it shows up at is chosen now, in secret.
         const modifierModes = ['quick', 'versus', 'daily', 'challenge'];
         state.modifier = null;
+        state.crunchHalf = false;      // Crunch Time: the 30-second legendary has not been given
         state.permanentCards = false;
         state.modifierAt = modifierModes.indexOf(options.mode) >= 0 && !options.practice
             ? Mods.rollShowAt(seededRandom(state.seed + 15485863)) : 0;
@@ -1486,7 +1576,9 @@ const Game = (function () {
                 showScores();
             }
         }
-        const close = Math.abs(player.score - rival.score) <= SETTINGS.overtimeMargin;
+        let close = Math.abs(player.score - rival.score) <= SETTINGS.overtimeMargin;
+        if (hasMod('streak')) close = player.bestStreak === rival.bestStreak;      // Streak: only a tied longest streak goes on
+        if (hasMod('crunch')) close = true;                                         // Crunch Time: always overtime
         if (close && !state.overtime) {
             // a close game (within 10 points): one minute of overtime, starting with a power-up pick
             state.overtime = true;
@@ -1497,6 +1589,7 @@ const Game = (function () {
             showClock(true);
             hud('showBanner', 'OVERTIME', 'overtime');
             emit('overtime');
+            if (hasMod('crunch')) giveLegendaries();       // Crunch Time: a free legendary now and at 30 seconds
             startPick();
         } else {
             gameOver();
@@ -1506,6 +1599,8 @@ const Game = (function () {
     function gameOver() {
         state.mode = 'gameover';
         state.result = player.score > rival.score ? 'win' : player.score < rival.score ? 'lose' : 'tie';
+        // the Streak match modifier: the longest streak of the game wins (the score only breaks a tie)
+        if (hasMod('streak') && player.bestStreak !== rival.bestStreak) state.result = player.bestStreak > rival.bestStreak ? 'win' : 'lose';
         hud('updateEffects', []);
         emit('gameover', { result: state.result });
         hud('showGameOver');            // menus.js shows the result screen
@@ -1559,6 +1654,11 @@ const Game = (function () {
             state.timeLeft = Math.max(0, state.timeLeft - dt);
             state.elapsed += dt;
             showClock();
+            // Crunch Time: the second free legendary, at 30 seconds of overtime
+            if (hasMod('crunch') && state.overtime && !state.crunchHalf && state.timeLeft <= SETTINGS.overtimeLength - 30) {
+                state.crunchHalf = true;
+                giveLegendaries();
+            }
             if (state.timeLeft <= 0) {
                 // Ref: when regulation ends, its owner gets extra seconds to
                 // shoot alone. The overtime check waits until after them.
@@ -1619,7 +1719,7 @@ const Game = (function () {
         // the fan meter slowly drifts back toward the home team's side
         if (!state.practice) {
             const home = (state.home === player ? 1 : -1) * SETTINGS.fans.start;
-            const step = SETTINGS.fans.drift * dt;
+            const step = SETTINGS.fans.drift * crowdWeight() * dt;
             state.fans += Math.max(-step, Math.min(step, home - state.fans));
             keepFans();
             hud('updateFans', state.fans, state.twoPlayer ? 'P1' : 'YOU', rival.name);
@@ -1652,7 +1752,8 @@ const Game = (function () {
         start, shoot, shoot2, update, on,
         spotPosition, shotVelocity, makeWindow, tierFor, pointsFor, perfectAim, powerZone, aimZone, makeWindowFull, greenZone, zoneVisible, aimShake, lean, fanFavorite, heatTier, pullFans,
         throwBall, applyCard, choosePick, opponentOf, setCourt, forcePick, clearBalls, quit, pause, resume, tutorialMoneySpot, seededRandom,
-        timeLeftFor, clockRunning, canShoot, windFor, slipFor, stormFor, viewLooks, meterSpeed, meterBands, meterMods
+        timeLeftFor, clockRunning, canShoot, windFor, slipFor, stormFor, viewLooks, meterSpeed, meterBands, meterMods,
+        rerollPick, useModifier, hasMod, makeAllPermanent
     };
     return api;
 })();

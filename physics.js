@@ -48,7 +48,7 @@ const Physics = (function () {
         return {
             base: [x, 0, z],            // where the hoop normally stands
             offset: [0, 0, 0],          // Moving Hoop power-up slides the whole hoop by this
-            rimScale: 1,                // Wide Rim / Tiny Rim power-ups change the rim size
+            rimScale: 1,                // rim power-ups (Bigger Rim, Big Rim, Tiny Rim) change the rim size
             slippery: false,            // Slippery Ball power-up: wild bounces off the rim
             blocked: false,             // Brick Wall power-up: a lid over the rim, nothing goes in
             // Court rules (see courts.js):
@@ -316,7 +316,7 @@ const Physics = (function () {
     }
 
     // Would a throw go in? Runs the whole shot instantly on a copy, without
-    // sounds or scoring. Used for the rival's aim and the Sweet Spot zone.
+    // sounds or scoring. Used for the rival's aim and the green zone.
     // options (optional): { rimScale, wind } to try a different rim size or wind.
     function wouldScore(hoop, pos, vel, options) {
         options = options || {};

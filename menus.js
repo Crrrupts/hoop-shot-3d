@@ -197,6 +197,10 @@ const Menus = (function () {
             $('result-score').textContent = `P1 ${player.score} - ${rival.score} P2 | ` +
                 `P1 ${player.made}/${player.attempts} (${pct}%), P2 ${rival.made}/${rival.attempts} (${pct2}%)`;
         }
+        // the Streak match modifier: the longest streak won, not the score
+        if (s.modifier && s.modifier.id === 'streak') {
+            $('result-score').textContent += ` | Streak night: longest streak ${player.bestStreak} vs ${rival.bestStreak}`;
+        }
         $('result-stars').textContent = '';
         $('result-reward').textContent = '';
         $('result-cards').innerHTML = '';
@@ -265,7 +269,7 @@ const Menus = (function () {
         box.appendChild(court);
         const cards = document.createElement('div');
         cards.className = 'stats-cards';
-        // grouped: "Double Ball x2, Wide Rim" in the order first picked
+        // grouped: "Bigger Rim x2, Tiny Rim" in the order first picked
         const counts = new Map();
         for (const card of shooter.cardsUsed) counts.set(card.name, (counts.get(card.name) || 0) + 1);
         cards.textContent = 'Power-ups used: ' + (counts.size

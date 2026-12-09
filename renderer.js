@@ -470,7 +470,7 @@
         transform(translate(0, -0.01, rimBack - plateLength / 2));
         drawBox(0.12, 0.02, plateLength);
         popMatrix();
-        // the rim itself (Wide Rim / Tiny Rim power-ups scale it)
+        // the rim itself (the rim power-ups scale it)
         pushMatrix();
         transform(scalem(hoop.rimScale, 1, hoop.rimScale));
         drawMesh(meshes.torus);

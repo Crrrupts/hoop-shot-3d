@@ -136,7 +136,24 @@
                 <span class="pick-text"></span>
                 <span class="pick-key">Right arrow or 2</span>
             </button>
+            <!-- the Double match modifier: two more cards (4 cards, take 2) -->
+            <button class="pick-card" id="pick-buff2" style="display: none">
+                <span class="pick-side">BUFF FOR YOU</span>
+                <span class="pick-rarity"></span>
+                <span class="pick-name"></span>
+                <span class="pick-text"></span>
+                <span class="pick-key">Press 3</span>
+            </button>
+            <button class="pick-card" id="pick-sabotage2" style="display: none">
+                <span class="pick-side">SABOTAGE THE RIVAL</span>
+                <span class="pick-rarity"></span>
+                <span class="pick-name"></span>
+                <span class="pick-text"></span>
+                <span class="pick-key">Press 4</span>
+            </button>
         </div>
+        <!-- the Take a Chance match modifier: a reroll button for each card -->
+        <div id="pick-rerolls"></div>
         <div id="pick-timer"><div id="pick-timer-fill"></div></div>
     </div>
     <!-- Two-player pick: each player gets two cards and chooses with their own keys -->

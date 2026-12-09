@@ -1159,3 +1159,19 @@ body.replaying-small #rival-view-label { display: none; }
 .view-fx.slowmo {
     background: radial-gradient(ellipse at center, rgba(90, 120, 200, 0.12) 40%, rgba(10, 20, 60, 0.55) 100%);
 }
+
+/* The Double match modifier: four cards to pick from */
+#pick-cards.four { gap: 14px; }
+#pick-cards.four .pick-card { width: 172px; height: 270px; padding: 12px; gap: 8px; }
+#pick-cards.four .pick-name { font-size: 20px; }
+#pick-cards.four .pick-text { font-size: 13px; }
+.pick2-cards.four { flex-wrap: wrap; width: 310px; justify-content: center; gap: 8px; }
+.pick2-cards.four .pick-card.small { box-sizing: border-box; width: 150px; height: 180px; padding: 6px; gap: 3px; }
+.pick2-cards.four .pick-card.small .pick-name { font-size: 15px; margin-top: 2px; }
+.pick2-cards.four .pick-card.small .pick-text { font-size: 11px; }
+
+/* The Take a Chance match modifier: reroll buttons, and a card lost to a reroll */
+#pick-rerolls { display: flex; gap: 14px; margin-top: 12px; }
+#pick-rerolls button { padding: 6px 14px; font-size: 14px; cursor: pointer; }
+#pick-rerolls button:disabled { opacity: 0.35; cursor: default; }
+.pick-card.lost { filter: grayscale(1); opacity: 0.45; }

@@ -1043,7 +1043,7 @@ check('two-player: the early pick comes at either player\'s 2nd make', state.mod
 Game.choosePick('buff', player);
 check('two-player: the game waits until both players have picked', state.mode === 'picking');
 Game.choosePick('sabotage', player);
-check('two-player: a player cannot pick twice', state.pick.chosen.player === 'buff');
+check('two-player: a player cannot pick twice', state.pick.chosen.player.join() === 'buff');
 Game.choosePick('buff', rival);
 check('two-player: play resumes when both have picked', state.mode === 'playing');
 let multiOdds = true;
