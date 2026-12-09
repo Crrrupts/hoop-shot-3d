@@ -479,6 +479,14 @@
             transform(translate(0, -0.024, 0));
             drawMesh(meshes.torus);
         }
+        // Brick Wall power-up: a brick lid over the opening (scaled with the rim)
+        if (hoop.blocked) {
+            setMaterial({ color: [0.62, 0.24, 0.16], specular: [0.05, 0.05, 0.05], shininess: 4 });
+            pushMatrix();
+            transform(translate(0, 0.03, 0));
+            drawBox(Physics.RIM_RADIUS * 2.1, 0.07, Physics.RIM_RADIUS * 2.1);
+            popMatrix();
+        }
         popMatrix();
 
         // NET (hangs from the rim, drawn as lines). It always sways a little.
@@ -505,7 +513,8 @@
     //                                        -> torso -> head -> hair
     //                                                 -> each arm: upper arm -> forearm -> hand
     // The joint angles come from shooter.js and follow the power bar.
-    function drawShooter(shooter) {
+    // side (optional): stand this many meters to the shooter's right (the Clone power-up)
+    function drawShooter(shooter, side) {
         const pose = Shooter.poseOf(shooter), B = Shooter.BODY, look = Shooter.lookOf(shooter);
         const spot = Game.spotPosition(shooter.spot, shooter);
         const deg = (radians) => radians * 180 / Math.PI;
@@ -528,6 +537,7 @@
         // ROOT: stand on the spot, turned to face the hoop
         transform(translate(spot[0], 0, spot[2]));
         transform(rotateY(deg(Shooter.facing(shooter))));
+        if (side) transform(translate(side, 0, 0));
         // HIPS: they drop as the knees bend
         transform(translate(0, pose.hipY, 0));
 
@@ -600,10 +610,11 @@
     }
 
     // Soft dark disc on the floor under a shooter
-    function drawShooterShadow(shooter) {
+    function drawShooterShadow(shooter, side) {
         const spot = Game.spotPosition(shooter.spot, shooter);
         pushMatrix();
         transform(translate(spot[0], 0.011, spot[2]));
+        if (side) { transform(rotateY(Shooter.facing(shooter) * 180 / Math.PI)); transform(translate(side, 0, 0)); }
         transform(scalem(0.42, 1, 0.42));
         setMaterial({ color: [0, 0, 0], unlit: true, alpha: 0.55, texture: softTextures.disc, soft: true });
         drawMesh(meshes.disc);
@@ -971,6 +982,7 @@
         for (const hoop of scene.hoops) drawHoop(hoop, time);
         for (const ball of scene.balls) drawBall(ball);
         drawShooter(scene.state.player);
+        if (viewClone) drawShooter(viewClone, Game.SETTINGS.cloneSide);         // Clone: only in its owner's view
         drawShooter(scene.state.rival);
 
         // 4. see-through things last, without writing depth
@@ -980,6 +992,7 @@
         drawSpots(scene.state.rival, [1, 0.35, 0.3]);
         for (const ball of scene.balls) drawShadow(ball);
         drawShooterShadow(scene.state.player);
+        if (viewClone) drawShooterShadow(viewClone, Game.SETTINGS.cloneSide);
         drawShooterShadow(scene.state.rival);
         drawWeather(wind);
         drawStorm(viewStorm, time);     // weather cards on this view's player
@@ -995,6 +1008,7 @@
     const screens = [];                         // for each view: its matrices and rectangle
     const fogAmounts = [0, 0];
     let viewStorm = null;                       // the storm (weather cards) of the view being drawn
+    let viewClone = null;                       // the shooter whose Clone stands in the view being drawn
     function timesPoint(m, p) {                 // 4x4 matrix times a point [x, y, z, w]
         return m.map((row) => row[0] * p[0] + row[1] * p[1] + row[2] * p[2] + row[3] * p[3]);
     }
@@ -1099,6 +1113,7 @@
             // a view can draw its own balls (an instant replay draws only the replay ball)
             const viewScene = view.balls ? Object.assign({}, scene, { balls: view.balls }) : scene;
             viewStorm = view.storm || null;
+            viewClone = view.clone || null;
             drawView(viewScene, view.camera, rect,
                 view.blackout ? blackoutLighting(view.hoopX) : lighting, fogAmounts[i] * 0.16, time);
             screens[i] = { view: lastView, projection: lastProjection, rect: rect };

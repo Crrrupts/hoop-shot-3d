@@ -1148,3 +1148,14 @@ body.replaying-small #rival-view-label { display: none; }
     border-color: #9fd8ff;
     box-shadow: 0 0 10px #9fd8ff, inset 0 0 12px rgba(160, 215, 255, 0.8);
 }
+
+/* Reverse (legendary sabotage): the meter is upside down */
+#power-bar-bg.reversed, #power-bar-bg-2.reversed { transform: scaleY(-1); border-color: #c58bff; }
+
+/* Total Darkness (legendary sabotage): black except the crosshair (z-index 5) */
+.view-fx.darkness { background: rgba(0, 0, 0, 0.98); }
+
+/* Slow Motion (legendary sabotage): a dreamy blue tint with dark edges */
+.view-fx.slowmo {
+    background: radial-gradient(ellipse at center, rgba(90, 120, 200, 0.12) 40%, rgba(10, 20, 60, 0.55) 100%);
+}

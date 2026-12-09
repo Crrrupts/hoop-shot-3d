@@ -247,11 +247,6 @@ playerShot(false);
 check('...but only one miss', player.streak === 0);
 
 quietStart();
-Game.applyCard(card('money'), player);
-playerShot(true);
-check('Moneyball makes a 2-point spot worth 3', player.score === 3, 'score ' + player.score);
-
-quietStart();
 Game.applyCard(card('bigrim'), player);
 Game.applyCard(card('tiny'), rival);       // the rival sabotages the player
 run(0.1);
@@ -644,12 +639,127 @@ Game.applyCard(card('quake'), player);
 check('Earthquake: their aim shakes and their meter is 30% faster', Game.aimShake(rival) > 0 && Math.abs(Game.meterSpeed(rival) - 1.3) < 1e-9 &&
     Game.aimShake(player) === 0);
 
-quietStart({ length: 60 });
-Game.applyCard(card('freeze'), player);
-run(5);
-check('Time Freeze stops the clock', Math.abs(state.timeLeft - 60) < 1e-6, 'time left ' + state.timeLeft.toFixed(2));
-run(6);
-check('...for 10 seconds', state.timeLeft < 60 && state.timeLeft > 58);
+// ---------- v2 cards: legendaries ----------
+check('10 legendary boosts and 10 legendary sabotages', countOf('buff', 'legendary') === 10 && countOf('sabotage', 'legendary') === 10,
+    countOf('buff', 'legendary') + ' / ' + countOf('sabotage', 'legendary'));
+check('the cut cards are gone', ['glass', 'hothand', 'wide', 'extinguish', 'money', 'freeze', 'sweet', 'golden', 'doubleball'].every((id) => !card(id)));
+check('only the placeholder mythic is left (mythics are on hold)', PowerUps.LIST.filter((c) => c.rarity === 'mythic').map((c) => c.id).join() === 'placeholder');
+quietStart();
+Game.applyCard(card('fiveball'), player);
+Game.shoot(goodPower(player), 0, 0); run(4);
+check('Five Ball: one shot throws 5 balls', player.attempts === 1 && player.made >= 3, `made ${player.made} from ${player.attempts} shot`);
+run(10);
+const fiveMade = player.made;
+Game.shoot(goodPower(player), 0, 0); run(4);
+check('...for 10 seconds', player.made === fiveMade + 1);
+quietStart();
+playerShot(true); playerShot(true); playerShot(true);
+Game.applyCard(card('unbreak'), player);
+playerShot(false); playerShot(false);
+check('Unbreakable: misses never break your streak', player.streak === 3 && player.combo === 0);
+quietStart();
+Game.shoot(goodPower(player), 0.7, 0.6); run(4);
+const wildAimMade = player.made;
+quietStart();
+Game.applyCard(card('autoaim'), player);
+Game.shoot(goodPower(player), 0.7, 0.6); run(4);
+check('Auto Aim: the shot uses perfect aim wherever the crosshair is', wildAimMade === 0 && player.made === 1);
+quietStart();
+Game.applyCard(card('fanfav'), player);
+state.fans = 0.2;
+for (let i = 0; i < 4; i++) Game.applyCard(card('boo'), rival);
+playerShot(false); playerShot(false);
+check('Fan Favorite: your fan meter never drops below neutral', state.fans >= 0, state.fans.toFixed(2));
+quietStart();
+Game.applyCard(card('fanfav'), rival);
+state.fans = 0.6;
+run(1);
+check("...the rival's keeps it on their side too", state.fans <= 0);
+quietStart();
+Game.applyCard(card('clone'), player);
+Game.shoot(goodPower(player), 0, 0); run(4);
+check('Clone: the clone copies your shot from beside you, and its make counts', player.attempts === 1 && player.made === 2);
+playerShot(false);
+check("...the clone's miss does not count twice", player.streak === 0 && player.made === 2);
+quietStart();
+Game.applyCard(card('immunity'), player);
+for (const id of ['fog', 'tiny', 'cold', 'darkness']) Game.applyCard(card(id), rival);
+check('Immunity card: blocks every sabotage for the rest of the game', Object.keys(player.effects).join() === 'immunity');
+quietStart();
+const foreverPlain = Game.greenZone(player, 0, 0);
+Game.applyCard(card('greenforever'), player);
+run(60);
+const foreverZone = Game.greenZone(player, 0, 0);
+check('Green Forever: the green window is doubled for the rest of the game',
+    Math.abs((foreverZone.hi - foreverZone.lo) / (foreverPlain.hi - foreverPlain.lo) - 2) < 0.01);
+quietStart();
+Game.applyCard(card('jackpot'), player);
+Math.random = () => 0.1; playerShot(true); Math.random = realRandom;
+const jackpotScore = player.score;
+Math.random = () => 0.9; playerShot(true); Math.random = realRandom;
+check('Jackpot: a lucky make is worth x5', jackpotScore === 10 && player.score === 10 + 3, `scores ${jackpotScore}, ${player.score}`);
+quietStart();
+Game.applyCard(card('ref'), player);
+check('Ref card: held until regulation ends, 10 seconds', PowerUps.has(player, 'ref') && PowerUps.power(player, 'ref') === 10);
+quietStart();
+Game.applyCard(card('insurance'), player);
+playerShot(false);
+check('Insurance: a miss is worth +2', player.score === 2 && player.streak === 0);
+quietStart();
+Game.applyCard(card('hurricane'), player);
+check('Hurricane: extreme wind and rain on their court only', Game.windFor(rival)[0] > 1 && Game.slipFor(rival) > 0.05 &&
+    Game.windFor(player)[0] === 0 && Game.slipFor(player) === 0);
+quietStart();
+Game.applyCard(card('brick'), rival);           // on you
+Game.applyCard(card('magnet'), player);
+run(0.1);
+Game.shoot(goodPower(player), 0, 0); run(4);
+check('Brick Wall: nothing goes in (not even with Rim Magnet)', player.attempts === 1 && player.made === 0);
+run(1);
+Game.shoot(goodPower(player), 0, 0); run(4);
+check('...for 5 seconds', player.made === 1);
+quietStart();
+Game.applyCard(card('permafrost'), rival);
+for (let i = 0; i < 7; i++) playerShot(true);
+run(60);
+check('Permafrost: you never heat up', player.streak === 7 && Game.heatTier(player) === null && Game.pointsFor(player, 2, {}, 3) === 2);
+quietStart();
+Game.applyCard(card('darkness'), player);
+check('Total Darkness: their screen goes black for 10 seconds', Game.viewLooks(rival).includes('darkness') && Game.viewLooks(player).length === 0);
+quietStart();
+player.streak = 1; rival.streak = 5;
+Game.applyCard(card('thief'), player);
+check('Streak Thief: you take their streak and theirs is gone', player.streak === 5 && rival.streak === 0);
+function timeToLand() {
+    Game.shoot(goodPower(player), 0, 0);
+    let t = 0;
+    // run until the shot has counted
+    while (player.queue.length && t < 10) { run(1 / 60); t += 1 / 60; }
+    return t;
+}
+quietStart();
+const normalFlight = timeToLand();
+quietStart();
+Game.applyCard(card('slowmo'), rival);          // on you
+const slowFlight = timeToLand();
+check('Slow Motion: your balls fly at half speed', slowFlight > normalFlight * 1.8, `${normalFlight.toFixed(2)} s -> ${slowFlight.toFixed(2)} s`);
+check('...and your crosshair moves at half speed', Game.meterMods(player).aimSpeed === 0.5 && Game.meterMods(rival).aimSpeed === 1);
+quietStart();
+Game.applyCard(card('reverse'), player);
+check('Reverse: their controls are upside down for 20 seconds', Game.meterMods(rival).reverse && !Game.meterMods(player).reverse && rival.effects.reverse.left === 20);
+quietStart();
+for (const id of ['guide', 'bigrim', 'shield']) Game.applyCard(card(id), rival);
+Game.applyCard(card('wipeout'), player);
+check('Wipeout card: removes all their power-ups (a Shield blocks it first)', Object.keys(rival.effects).join() === 'guide,bigrim');
+Game.applyCard(card('wipeout'), player);
+check('...the next one clears them all', Object.keys(rival.effects).length === 0);
+quietStart({ length: 30 });
+Game.applyCard(card('shotclock'), player);
+check('Shot Clock card: 15 seconds off the end of their clock', rival.clockCut === 15 && player.clockCut === 0);
+Game.applyCard(card('double'), player);
+Game.applyCard(card('shotclock'), player);
+check('...30 with Double', rival.clockCut === 15 + 30);
+
 
 quietStart();
 state.moneyRack = 10;
@@ -786,7 +896,7 @@ run(4);
 check('overtime cards are the rarest that exist (legendary until mythics are designed)',
     state.pick.buff.rarity === 'legendary' && state.pick.sabotage.rarity === 'legendary');
 Game.choosePick('buff');
-run(100);       // 60 s of overtime plus another pick and a possible Time Freeze
+run(100);       // 60 s of overtime plus another pick and a possible Ref
 // the test rival never shoots, so overtime ends tied
 check('still tied after overtime ends as a tie game', state.mode === 'gameover' && state.result === 'tie');
 

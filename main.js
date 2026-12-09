@@ -41,6 +41,8 @@
     function updateAim(shooter, index) {
         const playing = Game.state.mode === 'playing';
         const target = aimTarget(shooter, index), spot = crosshairs[index];
+        // Auto Aim power-up: the crosshair sits on the perfect aim
+        if (playing && PowerUps.has(shooter, 'autoaim')) moveCrosshair(index, target.x, target.y);
         // Shaky Hands and rain make the crosshair shake. The aim is exactly where it is drawn.
         const shake = playing ? Game.aimShake(shooter) : 0, t = performance.now() / 1000;
         const cross = { x: spot.x + shake * Math.sin(t * 9.1 + index), y: spot.y + shake * Math.cos(t * 7.3 + index) };
@@ -213,12 +215,13 @@
             return {
                 camera: quakeCamera(shooter, rig), rect: rect, hoopX: shooter.hoop.base[0],
                 fog: PowerUps.has(shooter, 'fog'), blackout: PowerUps.has(shooter, 'blackout'),
-                storm: Game.stormFor(shooter)           // rain and wind from weather cards on this player
+                storm: Game.stormFor(shooter),          // rain and wind from weather cards on this player
+                clone: PowerUps.has(shooter, 'clone') ? shooter : null     // the Clone power-up's second shooter
             };
         }
         let views = two
             ? [viewOf(player, Camera.rigs[0], 'left'), viewOf(rival, Camera.rigs[1], 'right')]
-            : [viewOf(player, Camera.rigs[0], 'full'), { camera: Camera.rivalView(), rect: 'inset', hoopX: rival.hoop.base[0], storm: Game.stormFor(rival) }];
+            : [viewOf(player, Camera.rigs[0], 'full'), { camera: Camera.rivalView(), rect: 'inset', hoopX: rival.hoop.base[0], storm: Game.stormFor(rival), clone: PowerUps.has(rival, 'clone') ? rival : null }];
         // screen sabotages (darkness, flashlight, ...) drawn over each player's view (ui.js)
         const playingNow = Game.state.mode === 'playing' || Game.state.mode === 'paused';
         setViewEffects(0, playingNow ? Game.viewLooks(player) : []);
@@ -226,6 +229,9 @@
         // Freeze Out: the iced-over meter
         setMeterFrozen(0, playingNow && PowerUps.has(player, 'freezeout'));
         setMeterFrozen(1, playingNow && two && PowerUps.has(rival, 'freezeout'));
+        // Reverse: the meter fills from the top down
+        setMeterReversed(0, playingNow && PowerUps.has(player, 'reverse'));
+        setMeterReversed(1, playingNow && two && PowerUps.has(rival, 'reverse'));
         // an instant replay: full screen after the buzzer, or in the small view
         // during the game. Its view draws only the replay ball (view.balls).
         const replay = Replay.view();

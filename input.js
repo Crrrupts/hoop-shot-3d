@@ -255,6 +255,21 @@ function unlockPointer() {
     if (pointerLocked()) document.exitPointerLock();
 }
 
+// Reverse sabotage: moving the mouse (or arrows) moves the crosshair the other
+// way. Slow Motion: it moves at half speed. Returns the factor for movement.
+function aimMove(which) {
+    const mods = meterModsFor(which);
+    return (mods.reverse ? -1 : 1) * (mods.aimSpeed === undefined ? 1 : mods.aimSpeed);
+}
+// Without the pointer lock the crosshair follows the pointer, so under
+// Reverse it is mirrored across the middle of the view instead.
+function mirrorIfReversed() {
+    if (!meterModsFor(0).reverse) return;
+    const r = viewRect(0);
+    crosshairs[0].x = 2 * (r.x + r.width / 2) - crosshairs[0].x;
+    crosshairs[0].y = 2 * (r.y + r.height / 2) - crosshairs[0].y;
+}
+
 document.addEventListener('mousemove', (e) => {
     const rect = gameCanvas.getBoundingClientRect();
     // The stage may be scaled up or down to fit the window. Mouse movement is
@@ -265,8 +280,10 @@ document.addEventListener('mousemove', (e) => {
         if (typeof Game === 'undefined' || Game.state.mode !== 'playing') return;
         // Skip any single jump no hand could make (a browser glitch).
         if (Math.abs(e.movementX) > MAX_JUMP || Math.abs(e.movementY) > MAX_JUMP) return;
-        crosshairs[0].x += e.movementX / scale;
-        crosshairs[0].y += e.movementY / scale;
+        // Reverse turns the mouse around; Slow Motion makes it slower
+        const move = aimMove(0);
+        crosshairs[0].x += e.movementX / scale * move;
+        crosshairs[0].y += e.movementY / scale * move;
     } else {
         // While the lock is being set up, the browser reports the hidden
         // pointer at the top-left corner (0, 0). Ignore positions for a moment
@@ -276,6 +293,7 @@ document.addEventListener('mousemove', (e) => {
         mouseSpot.y = (e.clientY - rect.top) / scale;
         crosshairs[0].x = mouseSpot.x + drift.x;
         crosshairs[0].y = mouseSpot.y + drift.y;
+        mirrorIfReversed();
     }
     keepCrosshairInView(0);
 });
@@ -309,6 +327,7 @@ function inputLoop(time) {
         if (Math.abs(drift.x) < 0.5 && Math.abs(drift.y) < 0.5) { drift.x = 0; drift.y = 0; }
         crosshairs[0].x = mouseSpot.x + drift.x;
         crosshairs[0].y = mouseSpot.y + drift.y;
+        mirrorIfReversed();
         keepCrosshairInView(0);
     }
 
@@ -366,8 +385,9 @@ function inputLoop2(time) {
     lastTime2 = time;
     if (twoPlayerPlaying()) {
         // arrow keys slide Player 2's crosshair
-        crosshairs[1].x += ((held2.ArrowRight ? 1 : 0) - (held2.ArrowLeft ? 1 : 0)) * AIM2_SPEED * dt;
-        crosshairs[1].y += ((held2.ArrowDown ? 1 : 0) - (held2.ArrowUp ? 1 : 0)) * AIM2_SPEED * dt;
+        const move = aimMove(1);       // (Reverse, Slow Motion)
+        crosshairs[1].x += ((held2.ArrowRight ? 1 : 0) - (held2.ArrowLeft ? 1 : 0)) * AIM2_SPEED * move * dt;
+        crosshairs[1].y += ((held2.ArrowDown ? 1 : 0) - (held2.ArrowUp ? 1 : 0)) * AIM2_SPEED * move * dt;
         keepCrosshairInView(1);
         if (charging2) {
             power2 = advanceCharge(charge2, 1, performance.now());

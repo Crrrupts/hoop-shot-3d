@@ -176,6 +176,10 @@ function setMeterBands(bands, which) {
 function setMeterFrozen(which, frozen) {
     document.getElementById(which ? 'power-bar-bg-2' : 'power-bar-bg').classList.toggle('frozen', !!frozen);
 }
+// Reverse: the meter is flipped upside down (it fills from the top; the green flips too)
+function setMeterReversed(which, reversed) {
+    document.getElementById(which ? 'power-bar-bg-2' : 'power-bar-bg').classList.toggle('reversed', !!reversed);
+}
 
 // ---------- Screen sabotages over one player's view ----------
 // #view-fx-0 covers your view (the left half in two-player), #view-fx-1

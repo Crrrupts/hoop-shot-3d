@@ -92,11 +92,28 @@ const PowerUps = (function () {
         { id: 'fullhouse', name: 'Full House',   side: 'buff', rarity: 'epic', kind: 'instant',
           text: 'Your fan meter maxes out right away' },
 
-        // (old cards, replaced rarity by rarity)
-        { id: 'freeze',   name: 'Time Freeze',   side: 'buff', rarity: 'legendary', kind: 'time', amount: 10,
-          text: 'The clock and your opponent stop for 10 seconds while you keep shooting' },
-        { id: 'money',    name: 'Moneyball',     side: 'buff', rarity: 'legendary', kind: 'time', amount: 20,
-          text: 'Every make is worth 3 for 20 seconds' },
+        // ----- Legendary boosts -----
+        { id: 'fiveball', name: 'Five Ball',     side: 'buff', rarity: 'legendary', kind: 'time', amount: 10, power: 4,
+          text: 'Every shot throws 5 balls for 10 seconds' },
+        { id: 'unbreak',  name: 'Unbreakable',   side: 'buff', rarity: 'legendary', kind: 'game',
+          text: 'Your streak never breaks for the rest of the game' },
+        { id: 'autoaim',  name: 'Auto Aim',      side: 'buff', rarity: 'legendary', kind: 'game', ai: 0.12,
+          text: 'Your aim is always perfect for the rest of the game' },
+        { id: 'fanfav',   name: 'Fan Favorite',  side: 'buff', rarity: 'legendary', kind: 'game',
+          text: 'Your fan meter never drops below neutral, rest of game' },
+        { id: 'clone',    name: 'Clone',         side: 'buff', rarity: 'legendary', kind: 'time', amount: 20,
+          text: 'A clone copies every shot you take for 20 seconds' },
+        { id: 'immunity', name: 'Immunity',      side: 'buff', rarity: 'legendary', kind: 'game',
+          text: 'Blocks every sabotage for the rest of the game' },
+        { id: 'greenforever', name: 'Green Forever', side: 'buff', rarity: 'legendary', kind: 'game', power: 1, ai: 0.10,
+          text: 'Your green window is doubled for the rest of the game' },
+        { id: 'jackpot',  name: 'Jackpot',       side: 'buff', rarity: 'legendary', kind: 'game', power: 0.25,
+          text: 'Each make has a 25% chance to be worth x5, rest of game' },
+        { id: 'ref',      name: 'Ref',           side: 'buff', rarity: 'legendary', kind: 'game', power: 10,
+          text: 'When time runs out, you get 10 seconds to shoot alone' },
+        { id: 'insurance', name: 'Insurance',    side: 'buff', rarity: 'legendary', kind: 'game', power: 2,
+          text: 'Your misses are worth +2 points for the rest of the game' },
+
         // PLACEHOLDER: the real mythic cards are still being designed. This
         // one is only handed out in the tutorial's overtime pick; normal
         // rolls never land on it (see rollCard).
@@ -171,9 +188,28 @@ const PowerUps = (function () {
         { id: 'quake',    name: 'Earthquake',    side: 'sabotage', rarity: 'epic', kind: 'time', amount: 15, power: 1, ai: -0.10,
           text: 'Their screen and aim shake and their meter is fast for 15s' },
 
-        // (old cards, replaced rarity by rarity)
+        // ----- Legendary sabotages -----
         { id: 'blackout', name: 'Blackout',      side: 'sabotage', rarity: 'legendary', kind: 'time', amount: 10, ai: -0.25,
-          text: "Opponent's lights go out for 10 seconds, except a spotlight on the hoop" }
+          text: "Opponent's lights go out for 10 seconds, except a spotlight on the hoop" },
+        { id: 'hurricane', name: 'Hurricane',    side: 'sabotage', rarity: 'legendary', kind: 'time', amount: 10, power: 1,
+          rain: 0.07, wind: 1.3, ai: -0.10,
+          text: 'Extreme wind and rain on their court for 10 seconds' },
+        { id: 'brick',    name: 'Brick Wall',    side: 'sabotage', rarity: 'legendary', kind: 'time', amount: 5,
+          text: 'Their hoop is blocked: no makes for 5 seconds' },
+        { id: 'permafrost', name: 'Permafrost',  side: 'sabotage', rarity: 'legendary', kind: 'game',
+          text: 'They can never heat up for the rest of the game' },
+        { id: 'darkness', name: 'Total Darkness', side: 'sabotage', rarity: 'legendary', kind: 'time', amount: 10, look: 'darkness', ai: -0.25,
+          text: 'Their screen goes black except the crosshair for 10s' },
+        { id: 'thief',    name: 'Streak Thief',  side: 'sabotage', rarity: 'legendary', kind: 'instant',
+          text: 'Their streak resets to 0 and you get it' },
+        { id: 'slowmo',   name: 'Slow Motion',   side: 'sabotage', rarity: 'legendary', kind: 'time', amount: 10, power: 0.5, look: 'slowmo', ai: -0.05,
+          text: 'Their game runs at half speed for 10 seconds' },
+        { id: 'reverse',  name: 'Reverse',       side: 'sabotage', rarity: 'legendary', kind: 'time', amount: 20, ai: -0.15,
+          text: 'All their controls are upside down for 20 seconds' },
+        { id: 'wipeout',  name: 'Wipeout',       side: 'sabotage', rarity: 'legendary', kind: 'instant',
+          text: 'Removes all their active power-ups' },
+        { id: 'shotclock', name: 'Shot Clock',   side: 'sabotage', rarity: 'legendary', kind: 'instant', power: 15,
+          text: 'Takes 15 seconds off the end of their clock' }
     ];
 
     // ---------- Rarity odds (percent): common, rare, epic, legendary, mythic ----------

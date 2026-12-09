@@ -27,6 +27,7 @@ const Game = (function () {
         courtGap: 15,               // the rival's hoop stands this far to the right (meters)
         shotCooldown: 0.15,         // shortest time between two of your shots
         maxBalls: 12,               // most balls one shooter can have in the air
+        cloneSide: 0.9,             // Clone: the clone stands this far to the shooter's right (meters)
         moneyRackLength: 10,        // surprise bonus round: every make pays double for 10 seconds
         shotsPerSpot: 5,            // you shoot this many times from a spot, then move to the next one
         maxBasket: 12,              // no single basket is worth more than this, however the bonuses stack
@@ -483,6 +484,7 @@ const Game = (function () {
         if (state.practice) return;                     // no crowd swings in the tutorial or sandbox
         const before = fanFavorite();
         state.fans = Math.max(-1, Math.min(1, state.fans + (shooter === player ? amount : -amount)));
+        keepFans();
         const after = fanFavorite();
         if (after !== before) {
             emit('fanswitch', { favorite: after });
@@ -495,6 +497,12 @@ const Game = (function () {
             hud('showBanner', state.twoPlayer || after !== player ? after.name + ': CROWD ON FIRE' : 'THE CROWD IS YOURS', 'tier');
         }
         hud('updateFans', state.fans, state.twoPlayer ? 'P1' : 'YOU', rival.name);
+    }
+
+    // Fan Favorite: the fan meter never goes past the middle toward the other side
+    function keepFans() {
+        if (PU.has(player, 'fanfav') && state.fans < 0) state.fans = 0;
+        if (PU.has(rival, 'fanfav') && state.fans > 0) state.fans = 0;
     }
 
     // The green zone that shows on the meter, for where a shooter is aiming:
@@ -533,7 +541,7 @@ const Game = (function () {
         shooter.greenShift = (Math.random() < 0.5 ? -1 : 1) * randomBetween(12, 22);
     }
     // How much the green window cards stretch a shooter's green zone (1 = normal)
-    const GREEN_BIGGER = ['green', 'biggreen', 'greentime'], GREEN_SMALLER = ['squeeze'];
+    const GREEN_BIGGER = ['green', 'biggreen', 'greentime', 'greenforever'], GREEN_SMALLER = ['squeeze'];
     function greenScale(shooter) {
         let scale = 1;
         for (const id of GREEN_BIGGER) scale += PU.power(shooter, id);
@@ -570,7 +578,6 @@ const Game = (function () {
         const perks = (ball && ball.perks) || {};
         info = info || {};
         let base = basePoints;
-        if (PU.has(shooter, 'money')) base = Math.max(base, 3);         // Moneyball
         if (PU.has(shooter, 'placeholder')) base = Math.max(base, 3);   // the placeholder mythic
         const tier = heatTier(shooter);
         let points = tier ? base * tier.multiplier + tier.bonus : base;
@@ -582,6 +589,7 @@ const Game = (function () {
         if (PU.has(shooter, 'momentum'))                                // Momentum: +1 for each make in a row before this one
             points += PU.power(shooter, 'momentum') * Math.max(0, shooter.streak - 1);
         if (PU.has(shooter, 'doublepts')) points *= 2;                  // Double Points
+        if (info.jackpot) points *= 5;                                  // Jackpot (rolled in basket)
         if (perks.comeback) points *= perks.comeback;                   // Comeback: the shot after a miss is x3
         if (PU.has(shooter, 'triple') && shooter.streak > 0 && shooter.streak % 3 === 0)
             points *= PU.power(shooter, 'triple');                      // Triple Threat: every 3rd make in a row x3
@@ -645,7 +653,7 @@ const Game = (function () {
     function ballMissed(ball) {
         ball.resolved = true;
         // Rim Magnet: a shot that touched the rim rolls in instead
-        if (ball.touchedRim && PU.has(ball.owner, 'magnet')) {
+        if (ball.touchedRim && !ball.bricked && PU.has(ball.owner, 'magnet')) {
             ball.outcome = { make: true, info: { swish: false, bank: !!ball.touchedBoard, magnet: true } };
             sound('score');
             emit('through', { shooter: ball.owner, ball: ball, swish: false, bank: !!ball.touchedBoard, vel: ball.vel.slice() });
@@ -667,11 +675,14 @@ const Game = (function () {
     function basket(ball, info) {
         const shooter = ball.owner;
         shooter.made++;
-        if (ball.spot) shooter.spotStats[ball.spot - 1].made++;
+        if (ball.spot && !ball.bonus) shooter.spotStats[ball.spot - 1].made++;
         setStreak(shooter, shooter.streak + 1);
         shooter.combo++;
         shooter.bestCombo = Math.max(shooter.bestCombo, shooter.combo);
-        const points = pointsFor(shooter, ball.points, info, ball.spot, ball);
+        // Jackpot: a 25% chance this make is worth x5
+        const jackpot = PU.has(shooter, 'jackpot') && Math.random() < PU.power(shooter, 'jackpot');
+        if (jackpot) hud('showToast', 'JACKPOT! x5', shooter === player ? 'buff' : 'sabotage');
+        const points = pointsFor(shooter, ball.points, Object.assign({ jackpot: jackpot }, info), ball.spot, ball);
         PU.countDown(shooter, 'makes');             // "next N makes" effects lose one
         shooter.score += points;
         // the fan meter: a make pulls the crowd, more for a swish, a three, or a run
@@ -689,9 +700,15 @@ const Game = (function () {
 
     function miss(ball) {
         const shooter = ball.owner;
-        if (ball.bonus) return;                     // Double Ball's extra ball can only help
+        if (ball.bonus) return;                     // Five Ball's and Clone's extra balls can only help
         shooter.combo = 0;                          // the combo counts real makes in a row: any miss ends it
         if (PU.has(shooter, 'comeback')) shooter.comeback = true;      // Comeback: the next shot is worth x3
+        if (PU.has(shooter, 'insurance')) {                             // Insurance: a miss still scores
+            shooter.score += PU.power(shooter, 'insurance');
+            showScores();
+            emit('insurance', { shooter: shooter, ball: ball, points: PU.power(shooter, 'insurance') });
+        }
+        if (PU.has(shooter, 'unbreak')) return;                         // Unbreakable: the streak never breaks
         if (shooter.streak > 0 && PU.useOne(shooter, 'second')) return;     // Second Chance
         // Wristband gear: once a game, a miss may keep your streak
         if (shooter === player && tierFor(player.streak) && !player.freeMissUsed &&
@@ -761,7 +778,6 @@ const Game = (function () {
     function canShoot(shooter) {
         return state.mode === 'playing' && !state.buzzer && shooter.cooldown <= 0 &&
             clockRunning(shooter) &&
-            !PU.has(opponentOf(shooter), 'freeze') &&       // frozen by the opponent's Time Freeze
             shooter.balls.length < (PU.has(shooter, 'oneball') ? 1 : SETTINGS.maxBalls);      // One at a Time
     }
 
@@ -803,6 +819,17 @@ const Game = (function () {
         shooter.comeback = false;
         const ball = launchBall(shooter, pos, vel, points, false, perks);
         ball.spot = shooter.spot;
+        // Five Ball: 4 more balls a moment later, each a little stronger or weaker
+        if (PU.has(shooter, 'fiveball')) {
+            const extra = Math.round(PU.power(shooter, 'fiveball'));
+            for (let k = 1; k <= extra; k++) {
+                const change = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.5;
+                shooter.pending.push({ delay: 0.07 * k, pos: pos, vel: shotVelocity(shooter.spot, power + change, aimX, aimY, wobble),
+                    points: points, perks: perks, spot: shooter.spot });
+            }
+        }
+        // Clone: the clone beside you copies the shot a moment later
+        if (PU.has(shooter, 'clone')) shooter.pending.push(cloneThrow(shooter, pos, vel, points, perks));
         shooter.attempts++;
         shooter.spotStats[shooter.spot - 1].attempts++;
         // Spots go in order, 1 to 5 and around again: after 5 shots from a
@@ -817,7 +844,7 @@ const Game = (function () {
             }
         }
         if (shooter === player) showSpot();
-        shooter.cooldown = SETTINGS.shotCooldown;
+        shooter.cooldown = SETTINGS.shotCooldown / Math.max(0.25, 1 - PU.power(shooter, 'slowmo'));      // (Slow Motion: longer)
         // effects that last "for the next N shots" lose one shot
         PU.countDown(shooter, 'shots');
         if (PU.has(shooter, 'shift')) rollGreenShift(shooter);     // Green Shift moves the window again
@@ -832,9 +859,38 @@ const Game = (function () {
         return ball;
     }
 
+    // Clone: the same shot thrown by the clone, who stands SETTINGS.cloneSide to
+    // the shooter's right (renderer.js draws it there). The throw keeps its
+    // speed upward and is turned toward the rim from the clone's place, scaled
+    // for the distance, so a make for you is a make for the clone.
+    function cloneThrow(shooter, pos, vel, points, perks) {
+        const spot = spotPosition(shooter.spot, shooter), hoop = shooter.hoop.base;
+        const turn = Math.atan2(hoop[0] - spot[0], hoop[2] - spot[2]);
+        const from = [pos[0] + Math.cos(turn) * SETTINGS.cloneSide, pos[1], pos[2] - Math.sin(turn) * SETTINGS.cloneSide];
+        const rim = Physics.rimCenter(shooter.hoop);
+        const d0 = [rim[0] - pos[0], rim[2] - pos[2]], d1 = [rim[0] - from[0], rim[2] - from[2]];
+        const len0 = Math.hypot(d0[0], d0[1]), len1 = Math.hypot(d1[0], d1[1]);
+        const u0 = [d0[0] / len0, d0[1] / len0], u1 = [d1[0] / len1, d1[1] / len1];
+        // the throw split into "toward the rim" and "to the side", then rebuilt from the clone's place
+        const along = (vel[0] * u0[0] + vel[2] * u0[1]) * len1 / len0;
+        const across = (-vel[0] * u0[1] + vel[2] * u0[0]) * len1 / len0;
+        const cloneVel = (scale) => [(along * u1[0] - across * u1[1]) * scale, vel[1], (along * u1[1] + across * u1[0]) * scale];
+        // The angle into the rim is a little different from the clone's place, so if
+        // your shot goes in, nudge the clone's distance until its shot goes in too.
+        let best = cloneVel(1), start = from;
+        const scores = (v, p) => Physics.wouldScore(shooter.hoop, p, v, { wind: windFor(shooter) });
+        if (scores(vel, pos) && !scores(best, from)) {
+            for (const nudge of [-0.01, 0.01, -0.02, 0.02, -0.03, 0.03, -0.04, 0.04, -0.05, 0.05, -0.06, 0.06]) {
+                if (scores(cloneVel(1 + nudge), from)) { best = cloneVel(1 + nudge); break; }
+            }
+            // still no good (a shot right on the edge of the green): copy your exact throw
+            if (!scores(best, from)) { best = vel.slice(); start = pos; }
+        }
+        return { delay: 0.3, pos: start, vel: best, points: points, perks: perks, spot: shooter.spot };
+    }
+
     // Called by input.js when Space is released
     function shoot(power, aimX, aimY) {
-        if (state.mode === 'playing' && PU.has(rival, 'freeze')) hud('showToast', 'Frozen by Time Freeze!', 'sabotage');
         if (state.mode === 'playing' && !state.buzzer && !clockRunning(player)) hud('showToast', state.refLeft > 0 ? 'The Ref only lets ' + rival.name + ' shoot' : 'Your clock ran out!', 'sabotage');
         shootAs(player, power, aimX, aimY);
     }
@@ -851,6 +907,11 @@ const Game = (function () {
             return;
         }
         if (shooter === player && state.freeSpots) player.spot = inputSpot();
+        // Auto Aim: the shot always uses the perfect aim (the golden dot)
+        if (PU.has(shooter, 'autoaim')) {
+            const guide = shotGuide(shooter);
+            if (guide) { aimX = guide.aimX; aimY = 0; }
+        }
         // A release in the green zone always goes in (see surePower).
         // Nothing here is random: the same power and aim give the same throw.
         // (Butterfingers: no green this shot, it slips out weak)
@@ -924,9 +985,14 @@ const Game = (function () {
         return bands;
     }
     // How a shooter's power meter behaves (input.js asks through main.js):
-    // frozen = Freeze Out (the bar does not move), autoRelease = Auto Release
+    // frozen = Freeze Out (the bar does not move), autoRelease = Auto Release,
+    // reverse = Reverse, aimSpeed = Slow Motion (1 = normal)
     function meterMods(shooter) {
-        return { frozen: PU.has(shooter, 'freezeout'), autoRelease: PU.has(shooter, 'autorelease') };
+        return {
+            frozen: PU.has(shooter, 'freezeout'), autoRelease: PU.has(shooter, 'autorelease'),
+            reverse: PU.has(shooter, 'reverse'),                   // Reverse: controls and meter upside down
+            aimSpeed: 1 - PU.power(shooter, 'slowmo')               // Slow Motion: the crosshair moves at half speed
+        };
     }
 
     // ---------- The AI rival ----------
@@ -972,7 +1038,7 @@ const Game = (function () {
             return;
         }
         rival.ai.delayed = false;
-        rival.ai.timer = rival.ai.pace * randomBetween(0.8, 1.2);
+        rival.ai.timer = rival.ai.pace * randomBetween(0.8, 1.2) / Math.max(0.25, 1 - PU.power(rival, 'slowmo'));     // (Slow Motion: slower)
 
         // the power range that scores on this court's normal rim with no wind
         const normalRim = { rimScale: state.court.rules.rimScale };
@@ -1161,6 +1227,14 @@ const Game = (function () {
             else hud('showToast', 'No money spot this game', 'buff');
         } else if (card.id === 'offspot') {
             moveToSpot(target, farthestSpot(target.moneySpot || target.spot));
+        } else if (card.id === 'thief') {
+            // Streak Thief: you take their streak (if it beats yours) and theirs is gone
+            if (target.streak > user.streak) setStreak(user, target.streak);
+            target.streak = 0;
+            target.crowdFire = false;
+        } else if (card.id === 'shotclock') {
+            target.clockCut += card.power * scale;      // they stop shooting this much earlier
+            showClock(true);
         } else if (card.id === 'fullhouse') {
             pullFans(target, 2);                // all the way to their side (the meter runs -1..1)
         }
@@ -1176,6 +1250,10 @@ const Game = (function () {
             rollGreenShift(target);
         } else if (card.id === 'tricky') {
             rollFakes(target);
+        } else if (card.id === 'permafrost') {
+            target.crowdFire = false;               // no crowd On Fire either
+        } else if (card.id === 'fanfav') {
+            keepFans();
         }
     }
 
@@ -1203,6 +1281,7 @@ const Game = (function () {
         const cards = Math.max(0.5, Math.min(2.5, grow * (1 - PU.power(shooter, 'tiny'))));
         hoop.rimScale = state.court.rules.rimScale * (shooter === player ? gear().rimScale : 1) * cards;
         hoop.slippery = PU.has(shooter, 'slippery');
+        hoop.blocked = PU.has(shooter, 'brick');                // Brick Wall: a lid on the rim (physics.js)
         let target = 0;
         if (PU.has(shooter, 'moving')) {
             shooter.hoopClock += dt;
@@ -1371,7 +1450,8 @@ const Game = (function () {
         for (const throwLater of shooter.pending) {
             throwLater.delay -= dt;
             if (throwLater.delay <= 0) {
-                launchBall(shooter, throwLater.pos, throwLater.vel, throwLater.points, true, throwLater.perks);
+                const extra = launchBall(shooter, throwLater.pos, throwLater.vel, throwLater.points, true, throwLater.perks);
+                extra.spot = throwLater.spot;
             }
         }
         shooter.pending = shooter.pending.filter((t) => t.delay > 0);
@@ -1467,8 +1547,6 @@ const Game = (function () {
         }
         if (state.mode !== 'playing') return;
 
-        // Time Freeze stops the clock (and the opponent) but not the shooter
-        const frozen = PU.has(player, 'freeze') || PU.has(rival, 'freeze');
         PU.tick(player, dt);
         PU.tick(rival, dt);
 
@@ -1477,14 +1555,14 @@ const Game = (function () {
             state.refLeft = Math.max(0, state.refLeft - dt);
             showClock();
             if (state.refLeft <= 0) buzzer();
-        } else if (!state.buzzer && !frozen && !state.practice) {
+        } else if (!state.buzzer && !state.practice) {
             state.timeLeft = Math.max(0, state.timeLeft - dt);
             state.elapsed += dt;
             showClock();
             if (state.timeLeft <= 0) {
                 // Ref: when regulation ends, its owner gets extra seconds to
                 // shoot alone. The overtime check waits until after them.
-                const ref = state.overtime ? null : refShooter();
+                const ref = refShooter();
                 if (ref) {
                     state.refShooter = ref;
                     state.refLeft = PU.power(ref, 'ref') || 10;
@@ -1526,8 +1604,9 @@ const Game = (function () {
         updateHoop(player, dt);
         updateHoop(rival, dt);
         updateRival(dt);
-        updateBalls(player, dt);
-        updateBalls(rival, dt);
+        // Slow Motion: that shooter's balls fly at half speed
+        updateBalls(player, dt * (1 - PU.power(player, 'slowmo')));
+        updateBalls(rival, dt * (1 - PU.power(rival, 'slowmo')));
 
         // meter speed for input.js: Steady Hands slows it, Fast Meter speeds it up
         if (typeof window !== 'undefined') {
@@ -1542,6 +1621,7 @@ const Game = (function () {
             const home = (state.home === player ? 1 : -1) * SETTINGS.fans.start;
             const step = SETTINGS.fans.drift * dt;
             state.fans += Math.max(-step, Math.min(step, home - state.fans));
+            keepFans();
             hud('updateFans', state.fans, state.twoPlayer ? 'P1' : 'YOU', rival.name);
         }
         if (state.twoPlayer) hud('updateEffects2', PU.describe(rival));
@@ -1549,7 +1629,7 @@ const Game = (function () {
 
         if (state.buzzer) {
             if (ballsInPlay() === 0) endOfClock();
-        } else if (!frozen && !state.practice && state.refLeft === 0) {
+        } else if (!state.practice && state.refLeft === 0) {
             // the first pick comes early if you already made 2 shots
             const makes = state.twoPlayer ? Math.max(player.made, rival.made) : player.made;
             const early = state.pickNumber === 0 && makes >= SETTINGS.earlyPickMakes &&
