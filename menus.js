@@ -154,6 +154,31 @@ const Menus = (function () {
             moneySpot: moneySpot(), moneySpot2: Number($('versus-money2').value) });
     });
 
+    // ---------- Minigames: the 3-Point Contest ----------
+    // One player against the computer, or two on one keyboard in split screen.
+    // Each player picks a money rack (every ball there is worth 2).
+    const RACK_NAMES = ['1: left corner', '2: left wing', '3: top', '4: right wing', '5: right corner'];
+    for (const select of [$('threes-money1'), $('threes-money2')]) {
+        RACK_NAMES.forEach((name, i) => select.add(new Option(name, i + 1)));
+        select.value = 5;
+    }
+    for (const court of Courts.LIST) $('threes-court').add(new Option(`${court.name} (${court.difficulty})`, court.id));
+    function showThreesPlayers() {
+        const two = $('threes-players').value === '2';
+        $('threes-money2-row').style.display = two ? '' : 'none';
+        $('threes-keys').textContent = two
+            ? 'Player 1: mouse and Space, on the left. Player 2: arrow keys and Enter, on the right.'
+            : 'The Difficulty slider under the game sets how well the computer shoots.';
+    }
+    $('threes-players').addEventListener('change', showThreesPlayers);
+    showThreesPlayers();
+    $('threes-play').addEventListener('click', () => {
+        Cards.previewBall = null;
+        document.activeElement.blur();          // so Enter (Player 2's shoot key) does not press a button
+        Game.start({ mode: 'threes', twoPlayer: $('threes-players').value === '2', court: $('threes-court').value,
+            moneySpot: Number($('threes-money1').value), moneySpot2: Number($('threes-money2').value) });
+    });
+
     // ---------- Campaign map ----------
     function stars(n) { return '★'.repeat(n) + '☆'.repeat(3 - n); }
 
@@ -207,6 +232,17 @@ const Menus = (function () {
             $('result-title').textContent = { win: 'Player 1 Wins!', lose: 'Player 2 Wins!', tie: 'Tie Game' }[s.result];
             $('result-score').textContent = `P1 ${player.score} - ${rival.score} P2 | ` +
                 `P1 ${player.made}/${player.attempts} (${pct}%), P2 ${rival.made}/${rival.attempts} (${pct2}%)`;
+        }
+        // the 3-Point Contest: out of 34, and how many of the 25 balls went in
+        if (s.contest) {
+            const of = (shooter) => `${shooter.made}/${shooter.attempts}`;
+            if (s.twoPlayer) {
+                $('result-score').textContent = `P1 ${player.score} - ${rival.score} P2 (out of 34) | P1 made ${of(player)}, P2 made ${of(rival)}`;
+            } else {
+                $('result-title').textContent = { win: 'You Win the Contest!', lose: `${rival.name} Wins the Contest`, tie: 'Tie Contest' }[s.result];
+                $('result-score').textContent = `You ${player.score} - ${rival.score} ${rival.name} (out of 34) | ` +
+                    `you made ${of(player)} (${pct}%), best streak ${player.bestStreak}`;
+            }
         }
         // the Streak match modifier: the longest streak won, not the score
         if (s.modifier && s.modifier.id === 'streak') {
@@ -265,16 +301,16 @@ const Menus = (function () {
         const hoop = document.createElement('div');
         hoop.className = 'chart-hoop';
         court.appendChild(hoop);
-        Game.SPOTS.forEach((spot, i) => {
+        Game.spotList().forEach((spot, i) => {              // (the 3-Point Contest: its racks)
             const stat = shooter.spotStats[i];
-            const a = spot.angle * Math.PI / 180, r = spot.dist * 17;       // 17 pixels per meter
+            const a = spot.angle * Math.PI / 180, r = spot.dist * (Game.state.contest ? 15 : 17);    // pixels per meter (the contest racks are farther out)
             const dot = document.createElement('div');
             const rate = stat.attempts ? stat.made / stat.attempts : -1;
             dot.className = 'chart-spot ' + (rate < 0 ? 'none' : rate >= 0.5 ? 'hot' : rate >= 0.25 ? 'warm' : 'cold');
             dot.style.left = (110 + Math.sin(a) * r) + 'px';
             dot.style.top = (14 + Math.cos(a) * r) + 'px';
             dot.textContent = `${stat.made}/${stat.attempts}`;
-            dot.title = `${SPOT_LABELS[i]} (${spot.points} pts)`;
+            dot.title = Game.state.contest ? `Rack ${i + 1}: ${SPOT_LABELS[i]}` : `${SPOT_LABELS[i]} (${spot.points} pts)`;
             court.appendChild(dot);
         });
         box.appendChild(court);
@@ -285,7 +321,7 @@ const Menus = (function () {
         for (const card of shooter.cardsUsed) counts.set(card.name, (counts.get(card.name) || 0) + 1);
         cards.textContent = 'Power-ups used: ' + (counts.size
             ? [...counts].map(([name, n]) => n > 1 ? `${name} x${n}` : name).join(', ') : 'none');
-        box.appendChild(cards);
+        if (!Game.state.contest) box.appendChild(cards);       // (no power-ups in the contest)
         return box;
     }
     function showStats() {
@@ -358,7 +394,8 @@ const Menus = (function () {
     function showBoardResults(made) {
         const s = Game.state;
         const where = s.options.mode === 'campaign' ? `the stage ${s.options.stage + 1} board`
-            : s.options.mode === 'daily' ? `the daily board (${s.options.date})` : `${s.court.name} (${s.difficulty})`;
+            : s.options.mode === 'daily' ? `the daily board (${s.options.date})`
+            : s.contest ? `the 3-Point Contest board for ${s.court.name}` : `${s.court.name} (${s.difficulty})`;
         $('result-boards').textContent = made.map((m) => `${m.label} #${m.rank} on ${where}`).join('\n');      // one per line (style.css keeps the line breaks)
         unnamed = Leaderboards.getName() ? [] : made.map((m) => m.entry);
         $('result-name').style.display = unnamed.length ? '' : 'none';
@@ -422,14 +459,18 @@ const Menus = (function () {
         }
         for (const tab of $('board-mode-tabs').children) tab.classList.toggle('on', tab.dataset.mode === boardView.mode);
         for (const tab of $('board-diff-tabs').children) tab.classList.toggle('on', tab.dataset.diff === boardView.difficulty);
-        $('board-quick').style.display = boardView.mode === 'quick' ? '' : 'none';
+        // the 3-Point Contest uses the same court and difficulty picker, with one board (no combo)
+        const threes = boardView.mode === 'threes';
+        $('board-quick').style.display = boardView.mode === 'quick' || threes ? '' : 'none';
+        $('board-combo-box').style.display = threes ? 'none' : '';
+        $('board-score-title').textContent = threes ? 'Contest high score (out of 34)' : 'High score';
         $('board-campaign').style.display = boardView.mode === 'campaign' ? '' : 'none';
         $('board-daily').style.display = boardView.mode === 'daily' ? '' : 'none';
         const today = Challenges.daily();
         $('board-daily-info').textContent = `${today.date}: ${Courts.byId(today.court).name}, ${today.difficulty}`;
         fillBoard($('board-daily-score'), Leaderboards.top(Leaderboards.dailyKey(today.date)));
         const court = courtSelect.value, diff = boardView.difficulty;
-        fillBoard($('board-score'), Leaderboards.top(Leaderboards.quickKey(court, diff, 'score')));
+        fillBoard($('board-score'), Leaderboards.top(threes ? Leaderboards.threesKey(court, diff) : Leaderboards.quickKey(court, diff, 'score')));
         fillBoard($('board-combo'), Leaderboards.top(Leaderboards.quickKey(court, diff, 'combo')));
         fillBoard($('board-stage-score'), Leaderboards.top(Leaderboards.campaignKey(stageSelect.value)));
         const name = Leaderboards.getName();

@@ -88,13 +88,58 @@ function updateTime(secondsLeft, overtime, note) {
 
 // "Spot 2, shot 3 of 5". shot is 0 in the sandbox (free movement).
 // moneySpot is your money spot (0 = none); onMoney = you are standing on it.
-function updateSpot(current, total, shot, perSpot, moneySpot, onMoney) {
+// contest = true in the 3-Point Contest: "Rack 2, ball 3 of 5" (shot 0 = all balls shot),
+// and the money ball / money rack instead of the money spot.
+function updateSpot(current, total, shot, perSpot, moneySpot, onMoney, contest) {
     let text = shot ? `Spot ${current}, shot ${shot} of ${perSpot}` : `Spot ${current} of ${total}`;
-    // the money spot goes on its own line (style.css keeps the line break)
-    if (onMoney) text += '\nMONEY SPOT: makes x2';
-    else if (moneySpot) text += `\nMoney spot: ${moneySpot}`;
+    let money = onMoney;
+    if (contest) {
+        text = shot ? `Rack ${current}, ball ${shot} of ${perSpot}` : 'All balls shot';
+        if (!shot) money = false;
+        else if (onMoney) text += '\nMONEY RACK: every ball x2';
+        else if (shot === perSpot) { text += '\nMONEY BALL: x2'; money = true; }
+        else if (moneySpot) text += `\nMoney rack: ${moneySpot}`;
+    } else if (onMoney) {
+        // the money spot goes on its own line (style.css keeps the line break)
+        text += '\nMONEY SPOT: makes x2';
+    } else if (moneySpot) {
+        text += `\nMoney spot: ${moneySpot}`;
+    }
     spotDisplay.textContent = text;
-    spotDisplay.className = onMoney ? 'on-money' : '';
+    spotDisplay.className = money ? 'on-money' : '';
+}
+
+// The 3-Point Contest's racks, one row per shooter: 5 racks of 5 balls,
+// each still on the rack (hollow), in the air, made (green) or missed (grey).
+// A gold ring marks the balls worth 2: the last ball of each rack, and every
+// ball of that shooter's money rack. shooters = null hides it (not a contest).
+const rackDisplay = document.getElementById('rack-display');
+function updateRacks(shooters, perRack) {
+    document.getElementById('ui-layer').classList.toggle('contest', !!shooters);
+    rackDisplay.innerHTML = '';
+    if (!shooters) return;
+    for (const shooter of shooters) {
+        const row = document.createElement('div');
+        row.className = 'rack-row';
+        const name = document.createElement('span');
+        name.className = 'rack-name';
+        name.textContent = shooter.name;
+        row.appendChild(name);
+        const next = shooter.rack.indexOf(null);
+        for (let r = 0; r * perRack < shooter.rack.length; r++) {
+            const rack = document.createElement('span');
+            rack.className = 'rack' + (r + 1 === shooter.moneyRack ? ' money-rack' : '');
+            for (let b = 0; b < perRack; b++) {
+                const i = r * perRack + b;
+                const ball = document.createElement('i');
+                ball.className = 'rack-ball ' + (shooter.rack[i] || 'left') +
+                    (b === perRack - 1 || r + 1 === shooter.moneyRack ? ' money' : '') + (i === next ? ' next' : '');
+                rack.appendChild(ball);
+            }
+            row.appendChild(rack);
+        }
+        rackDisplay.appendChild(row);
+    }
 }
 
 function updateCamera(cameraName) {

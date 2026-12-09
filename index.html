@@ -33,6 +33,8 @@
                 <span id="race-right" class="race-score">0</span>
                 <div id="race-lead">TIED</div>
             </div>
+            <!-- The 3-Point Contest: each shooter's 25 balls on 5 racks (ui.js updateRacks) -->
+            <div id="rack-display"></div>
             <div id="camera-display">Camera: Shooter (C to switch)</div>
             <div id="court-display"></div>
             <div id="wind-display"></div>
@@ -197,7 +199,7 @@
             <button id="btn-versus" class="spot" style="left: 172px; top: 290px"><b>2 Players</b><span>Split screen, 1 keyboard</span></button>
             <button id="btn-quick" class="spot" style="left: 400px; top: 382px"><b>Quick Match</b><span>One race, your court</span></button>
             <button id="btn-daily" class="spot" style="left: 628px; top: 290px"><b>Daily Challenge</b><span>Today's, or a friend's code</span></button>
-            <button id="btn-minigames" class="spot" style="left: 684px; top: 132px"><b>Minigames</b><span>Coming soon</span></button>
+            <button id="btn-minigames" class="spot" style="left: 684px; top: 132px"><b>Minigames</b><span>3-Point Contest</span></button>
             <div class="logo">
                 <h1>Hoop Shot 3D</h1>
                 <p>Most points in 2 minutes wins</p>
@@ -292,7 +294,19 @@
 
         <div class="screen" id="screen-minigames">
             <h2>Minigames</h2>
-            <p>No minigames yet. When one is added, it shows up here.</p>
+            <div class="minigame" id="minigame-threes">
+                <h3>3-Point Contest</h3>
+                <p>5 racks of 5 balls behind the 3-point line, 60 seconds on the clock. A make is worth 1. The last ball on every rack is a money ball worth 2, and every ball on your money rack is worth 2, so 34 is a perfect round. No power-ups, just shooting.</p>
+                <label>Players <select id="threes-players">
+                    <option value="1">1 player, against the computer</option>
+                    <option value="2">2 players, split screen</option>
+                </select></label>
+                <label>Money rack <select id="threes-money1"></select></label>
+                <label id="threes-money2-row">Player 2's money rack <select id="threes-money2"></select></label>
+                <label>Court <select id="threes-court"></select></label>
+                <p class="small" id="threes-keys">The Difficulty slider under the game sets how well the computer shoots.</p>
+                <button id="threes-play" class="big">Start the Contest</button>
+            </div>
             <button class="back-btn">Back</button>
         </div>
 
@@ -303,13 +317,14 @@
                 <button data-mode="quick" class="tab">Quick Match</button>
                 <button data-mode="campaign" class="tab">Campaign</button>
                 <button data-mode="daily" class="tab">Daily</button>
+                <button data-mode="threes" class="tab">3-Point Contest</button>
             </div>
             <div id="board-quick">
                 <label>Court <select id="board-court"></select></label>
                 <div class="tabs" id="board-diff-tabs"></div>
                 <div class="board-pair">
-                    <div><h3>High score</h3><table class="board" id="board-score"></table></div>
-                    <div><h3>Best combo (makes in a row)</h3><table class="board" id="board-combo"></table></div>
+                    <div><h3 id="board-score-title">High score</h3><table class="board" id="board-score"></table></div>
+                    <div id="board-combo-box"><h3>Best combo (makes in a row)</h3><table class="board" id="board-combo"></table></div>
                 </div>
             </div>
             <div id="board-daily">

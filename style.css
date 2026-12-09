@@ -1327,3 +1327,30 @@ body.replaying-small #rival-view-label { display: none; }
 @media (prefers-reduced-motion: reduce) {
     #screen-main .court .line { animation: none; stroke-dashoffset: 0; }
 }
+
+/* ---------- 3-Point Contest ---------- */
+/* The racks under the race bar: one row per shooter, 5 racks of 5 balls */
+#rack-display { display: none; margin: 2px auto 4px; }
+.contest #rack-display { display: block; }
+.contest #fan-meter, .contest #hype-row, .contest #streak-hint { display: none; }    /* no crowd swings or streak bonuses in the contest */
+.rack-row { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 3px 0; }
+.rack-name { width: 46px; text-align: right; font-size: 11px; font-weight: bold; color: #ddd; text-shadow: 0 1px 3px #000; }
+.rack { display: flex; gap: 3px; padding: 2px 3px; border-radius: 8px; }
+.rack.money-rack { background: rgba(255, 210, 122, 0.22); }
+.rack-ball {
+    width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box;
+    border: 2px solid rgba(255, 255, 255, 0.75);
+    background: rgba(0, 0, 0, 0.35);
+}
+.rack-ball.money { border-color: #ffd27a; }
+.rack-ball.air { background: #f28c28; }
+.rack-ball.make { background: #3fcf6f; border-color: #3fcf6f; }
+.rack-ball.make.money { background: #ffd27a; border-color: #fff3c4; }
+.rack-ball.miss { background: #3a3a3a; border-color: #666; }
+.rack-ball.next { transform: scale(1.35); box-shadow: 0 0 4px #fff; }
+
+/* The Minigames screen */
+.minigame { text-align: left; max-width: 520px; margin: 0 auto 12px; }
+.minigame h3 { margin: 0 0 6px; }
+.minigame label { display: block; margin: 8px 0; }
+.minigame .big { display: block; margin: 12px auto 0; }

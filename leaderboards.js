@@ -5,6 +5,7 @@
 //   'combo'  most makes in a row in one game
 // Campaign: one high-score board per stage.
 // Daily challenge: one high-score board per day.
+// 3-Point Contest (one player): one high-score board for every court and difficulty.
 // Each board keeps the top 10, each entry { name, value, date }.
 //
 // Boards are saved in the browser's localStorage (this computer only), the
@@ -38,6 +39,7 @@ const Leaderboards = (function () {
     function quickKey(courtId, difficulty, kind) { return `quick:${courtId}:${difficulty}:${kind}`; }
     function campaignKey(stageId) { return `campaign:${stageId}:score`; }
     function dailyKey(date) { return `daily:${date}:score`; }
+    function threesKey(courtId, difficulty) { return `threes:${courtId}:${difficulty}:score`; }      // the 3-Point Contest
 
     // The courts and campaign stages that have boards, read from courts.js and
     // campaign.js each time, so new ones show up on their own
@@ -109,6 +111,8 @@ const Leaderboards = (function () {
             const court = state.court.id, diff = state.difficulty;
             note(add(quickKey(court, diff, 'score'), player.score), 'New high score!', 'Top 10 score!');
             note(add(quickKey(court, diff, 'combo'), player.bestCombo), 'New best combo!', 'Top 10 combo!');
+        } else if (opt.mode === 'threes') {
+            note(add(threesKey(state.court.id, state.difficulty), player.score), 'New contest high score!', 'Top 10 contest score!');
         } else if (opt.mode === 'daily') {
             note(add(dailyKey(opt.date), player.score), 'New best today!', 'Top 10 today!');
         } else if (opt.mode === 'campaign') {
@@ -123,7 +127,7 @@ const Leaderboards = (function () {
 
     return {
         TOP, DIFFICULTIES, KINDS, NAME_LENGTH,
-        quickKey, campaignKey, dailyKey, courts, stages, top, rankFor, add, getName, setName, recordGame, reset
+        quickKey, campaignKey, dailyKey, threesKey, courts, stages, top, rankFor, add, getName, setName, recordGame, reset
     };
 })();
 

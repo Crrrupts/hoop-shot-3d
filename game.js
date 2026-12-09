@@ -77,6 +77,30 @@ const Game = (function () {
         { angle:  70, dist: 5.5, points: 3 }    // 5 right corner
     ];
 
+    // The 3-Point Contest (a minigame on the Minigames screen): 5 racks of 5
+    // balls just behind the 3-point line (drawn 5.2 m from the rim). A make is
+    // worth 1, the last ball of each rack (the money ball) 2, and every ball
+    // of the money rack the shooter chose 2: 34 points at most. No power-ups
+    // and no overtime; the clock or the last ball ends it.
+    const CONTEST = {
+        length: 60,                 // seconds on the clock
+        perRack: 5,                 // balls on each rack
+        ballTime: 0.5,              // after a shot: picking the next ball off the rack (seconds)
+        moveTime: 1.5,              // after a rack's last ball: jogging to the next rack
+        ball: 1,                    // points for a make
+        moneyBall: 2,               // ...for a money ball, or any ball of the money rack
+        aiPace: 1.3,                // seconds between the AI contestant's shots
+        spots: [
+            { angle: -75, dist: 5.7, points: 1 },  // rack 1 left corner
+            { angle: -40, dist: 5.7, points: 1 },  // rack 2 left wing
+            { angle:   0, dist: 5.7, points: 1 },  // rack 3 top
+            { angle:  40, dist: 5.7, points: 1 },  // rack 4 right wing
+            { angle:  75, dist: 5.7, points: 1 }   // rack 5 right corner
+        ]
+    };
+    // The spots in use: the contest's racks or the normal 5 spots
+    function spotList() { return state.contest ? CONTEST.spots : SPOTS; }
+
     // How power and aim turn into a throw
     const MIN_SPEED = 6.0;              // m/s at 0% power
     const MAX_SPEED = 9.0;              // m/s at 100% power
@@ -149,6 +173,7 @@ const Game = (function () {
         moneyRack: 0,                   // seconds of Money Rack left (0 = not running)
         practice: false,                // true = no clock, no rival, no picks (tutorial and sandbox)
         twoPlayer: false,               // true = the "rival" is a second person on the same keyboard
+        contest: false,                 // true = the 3-Point Contest minigame (see CONTEST)
         home: null,                     // the home team: you against the AI; the coin-flip winner in two-player
         fans: 0,                        // the fan meter, -1..1 (see SETTINGS.fans)
         twist: null,                    // a campaign boss's special rule (see campaign.js)
@@ -281,7 +306,7 @@ const Game = (function () {
     // ---------- Shot math ----------
     // Where a shooter stands for a spot (their hoop's position + the spot's arc)
     function spotPosition(spotNumber, shooter) {
-        const s = SPOTS[spotNumber - 1];
+        const s = spotList()[spotNumber - 1];
         const base = (shooter || player).hoop.base;
         const a = s.angle * Math.PI / 180;
         return [base[0] + Math.sin(a) * s.dist, RELEASE_HEIGHT, base[2] + Math.cos(a) * s.dist];
@@ -289,7 +314,7 @@ const Game = (function () {
 
     // power 0..100, aimX/aimY -1..1, wobble in radians (random aim error)
     function shotVelocity(spotNumber, power, aimX, aimY, wobble) {
-        const s = SPOTS[spotNumber - 1];
+        const s = spotList()[spotNumber - 1];
         const a = s.angle * Math.PI / 180;
         wobble = wobble || 0;
         // face the hoop's home position (a moving hoop is the challenge)
@@ -357,7 +382,7 @@ const Game = (function () {
     // A first guess at the sideways aim (aimX) that cancels the wind from a
     // shooter's spot: how far the wind carries the ball, turned against it.
     function windEstimate(shooter, wind) {
-        const spot = SPOTS[shooter.spot - 1];
+        const spot = spotList()[shooter.spot - 1];
         const a = spot.angle * Math.PI / 180;
         const right = [Math.cos(a), 0, -Math.sin(a)];       // the shooter's right-hand side
         const drift = 0.5 * (wind[0] * right[0] + wind[2] * right[2]) * 1.2 * 1.2;     // about 1.2 s in the air
@@ -482,7 +507,7 @@ const Game = (function () {
     }
     // Pull the meter toward a shooter by some amount
     function pullFans(shooter, amount) {
-        if (state.practice) return;                     // no crowd swings in the tutorial or sandbox
+        if (state.practice || state.contest) return;      // no crowd swings in the tutorial, sandbox or 3-point contest
         const before = fanFavorite();
         state.fans = Math.max(-1, Math.min(1, state.fans + (shooter === player ? amount : -amount) * crowdWeight()));     // (Hot Crowd: x2)
         keepFans();
@@ -577,6 +602,7 @@ const Game = (function () {
     // ball (optional): what the shot carried from the moment it was thrown
     // (ball.perks, see throwBall), e.g. { bank: 2 } from Bank Shots.
     function pointsFor(shooter, basePoints, info, spot, ball) {
+        if (state.contest) return basePoints;                          // the contest: 1 or 2, no bonuses
         const perks = (ball && ball.perks) || {};
         info = info || {};
         let base = basePoints;
@@ -690,6 +716,7 @@ const Game = (function () {
         const points = pointsFor(shooter, ball.points, Object.assign({ jackpot: jackpot }, info), ball.spot, ball);
         PU.countDown(shooter, 'makes');             // "next N makes" effects lose one
         shooter.score += points;
+        markRack(ball, 'make');
         // the fan meter: a make pulls the crowd, more for a swish, a three, or a run
         const fan = SETTINGS.fans;
         shooter.run += points;
@@ -706,7 +733,8 @@ const Game = (function () {
     function miss(ball) {
         const shooter = ball.owner;
         if (ball.bonus) return;                     // Five Ball's and Clone's extra balls can only help
-        shooter.combo = 0;                          // the combo counts real makes in a row: any miss ends it
+        markRack(ball, 'miss');
+        shooter.combo = 0;                         // the combo counts real makes in a row: any miss ends it
         if (PU.has(shooter, 'comeback')) shooter.comeback = true;      // Comeback: the next shot is worth x3
         if (PU.has(shooter, 'insurance')) {                             // Insurance: a miss still scores
             shooter.score += PU.power(shooter, 'insurance');
@@ -780,9 +808,29 @@ const Game = (function () {
     }
 
     // ---------- Throwing ----------
+    // ---------- The 3-Point Contest (see CONTEST) ----------
+    // What the next ball is worth: the last ball of a rack (the money ball)
+    // and every ball of the shooter's money rack pay double
+    function contestValue(shooter) {
+        const money = shooter.spotShots === CONTEST.perRack - 1 || shooter.spot === shooter.moneySpot;
+        return money ? CONTEST.moneyBall : CONTEST.ball;
+    }
+    // shooter.rack: the 25 balls in order, each null (still on the rack), 'air', 'make' or 'miss'
+    function contestDone(shooter) { return !!shooter.rack && shooter.rack.indexOf(null) < 0; }
+    function markRack(ball, result) {
+        if (!state.contest || ball.rackBall === undefined) return;
+        ball.owner.rack[ball.rackBall] = result;
+        showRacks();
+    }
+    // The HUD's rack display: both shooters' balls, and which are worth double
+    function showRacks() {
+        const view = (s) => ({ name: s === player && !state.twoPlayer ? 'YOU' : s.name, rack: s.rack, moneyRack: s.moneySpot });
+        hud('updateRacks', state.contest ? [view(player), view(rival)] : null, CONTEST.perRack);
+    }
+
     function canShoot(shooter) {
         return state.mode === 'playing' && !state.buzzer && shooter.cooldown <= 0 &&
-            clockRunning(shooter) &&
+            clockRunning(shooter) && !(state.contest && contestDone(shooter)) &&
             shooter.balls.length < (PU.has(shooter, 'oneball') ? 1 : SETTINGS.maxBalls);      // One at a Time
     }
 
@@ -817,13 +865,18 @@ const Game = (function () {
         if (PU.has(shooter, 'butter')) power *= 0.6;            // Butterfingers: the ball slips out weak
         const pos = spotPosition(shooter.spot, shooter);
         const vel = shotVelocity(shooter.spot, power, aimX, aimY, wobble);
-        const points = SPOTS[shooter.spot - 1].points;
+        const points = state.contest ? contestValue(shooter) : SPOTS[shooter.spot - 1].points;
         const perks = shotPerks(shooter);
         if (inGreen && PU.has(shooter, 'greenpts')) perks.greenPts = PU.power(shooter, 'greenpts');
         if (shooter.comeback && PU.has(shooter, 'comeback')) perks.comeback = PU.power(shooter, 'comeback');
         shooter.comeback = false;
         const ball = launchBall(shooter, pos, vel, points, false, perks);
         ball.spot = shooter.spot;
+        if (state.contest) {                                // which ball of the 25 this is (the HUD's racks)
+            ball.rackBall = shooter.rack.indexOf(null);
+            shooter.rack[ball.rackBall] = 'air';
+            showRacks();
+        }
         // Five Ball: 4 more balls a moment later, each a little stronger or weaker
         if (PU.has(shooter, 'fiveball')) {
             const extra = Math.round(PU.power(shooter, 'fiveball'));
@@ -842,7 +895,8 @@ const Game = (function () {
         // A / D move you freely.)
         if (!state.freeSpots) {
             shooter.spotShots++;
-            if (shooter.spotShots >= SETTINGS.shotsPerSpot) {
+            // (the contest ends after the 5th rack: no going around again)
+            if (shooter.spotShots >= SETTINGS.shotsPerSpot && !(state.contest && contestDone(shooter))) {
                 shooter.spotShots = 0;
                 shooter.spot = shooter.spot % SPOTS.length + 1;
                 emit('spot', { shooter: shooter });
@@ -850,6 +904,8 @@ const Game = (function () {
         }
         if (shooter === player) showSpot();
         shooter.cooldown = SETTINGS.shotCooldown / Math.max(0.25, 1 - PU.power(shooter, 'slowmo'));      // (Slow Motion: longer)
+        // the contest: a moment to take the next ball off the rack, longer to jog to the next rack
+        if (state.contest) shooter.cooldown = shooter.spotShots === 0 ? CONTEST.moveTime : CONTEST.ballTime;
         // effects that last "for the next N shots" lose one shot
         PU.countDown(shooter, 'shots');
         if (PU.has(shooter, 'shift')) rollGreenShift(shooter);     // Green Shift moves the window again
@@ -1395,6 +1451,11 @@ const Game = (function () {
 
     // Tell the HUD where you are: "Spot 2, shot 3 of 5", and if it is your money spot
     function showSpot() {
+        if (state.contest) {                // "Rack 2, ball 3 of 5" (0 = all 25 shot)
+            hud('updateSpot', player.spot, SPOTS.length, contestDone(player) ? 0 : player.spotShots + 1, CONTEST.perRack,
+                player.moneySpot, player.spot === player.moneySpot, true);
+            return;
+        }
         hud('updateSpot', player.spot, SPOTS.length,
             state.freeSpots ? 0 : player.spotShots + 1, SETTINGS.shotsPerSpot,
             player.moneySpot, player.spot === player.moneySpot);
@@ -1402,7 +1463,7 @@ const Game = (function () {
 
     // Tell the HUD how the wind pushes a shot from your current spot
     function showWind() {
-        const a = SPOTS[player.spot - 1].angle * Math.PI / 180;
+        const a = spotList()[player.spot - 1].angle * Math.PI / 180;
         const right = [Math.cos(a), -Math.sin(a)];          // your right-hand side (x, z)
         const forward = [-Math.sin(a), -Math.cos(a)];       // toward the hoop
         const wind = windFor(player);                       // your court's wind (weather cards included)
@@ -1425,7 +1486,7 @@ const Game = (function () {
 
     // options (all optional): { rival: { name, accuracy, pace, maxRarity }, length, court }
     //   practice: true = no clock, rival or picks (tutorial, sandbox); twist = a boss rule;
-    //   mode = 'quick', 'campaign', 'tutorial', 'sandbox' or 'versus' (menus.js uses it); stage = campaign stage number
+    //   mode = 'quick', 'campaign', 'tutorial', 'sandbox', 'versus' or 'threes' (the 3-Point Contest; menus.js uses it); stage = campaign stage number
     //   freeSpots: true = A / D move you between spots (sandbox); moneySpot / moneySpot2 = each player's money spot (1-5)
     //   twoPlayer: true = Player 2 controls the rival (see input.js)
     // With no options, the last match starts again (the R key).
@@ -1434,6 +1495,7 @@ const Game = (function () {
         state.options = options;
         state.practice = !!options.practice;
         state.twoPlayer = !!options.twoPlayer;
+        state.contest = options.mode === 'threes';      // the 3-Point Contest minigame
         state.home = player;
         state.twist = options.twist || null;
         // the daily challenge and challenge codes fix the difficulty (input.js locks the slider)
@@ -1461,6 +1523,7 @@ const Game = (function () {
             s.balls = []; s.pending = []; s.effects = {}; s.queue = []; s.received = [];
             s.hoopClock = 0; s.cooldown = 0; s.clockCut = 0; s.held = null; s.comeback = false; s.fakes = [];
             s.hoop.offset[0] = 0; s.hoop.slippery = false;
+            s.rack = state.contest ? new Array(SPOTS.length * CONTEST.perRack).fill(null) : null;
         }
         applyCourtRules();
         state.wind[0] = CourtList.windAt(state.court.rules, 0);
@@ -1471,6 +1534,7 @@ const Game = (function () {
             accuracy: preset.accuracy, pace: preset.pace, maxRarity: preset.maxRarity,
             timer: preset.pace
         };
+        if (state.contest) rival.ai.pace = rival.ai.timer = CONTEST.aiPace;     // the contest is a quicker race
         player.name = 'You';
         if (state.twoPlayer) {
             // a second person plays the rival: no AI, and a coin flip for home court
@@ -1479,8 +1543,8 @@ const Game = (function () {
             rival.name = 'P2';
             state.home = Math.random() < 0.5 ? player : rival;
         }
-        // the fan meter starts on the home team's side
-        state.fans = (state.home === player ? 1 : -1) * SETTINGS.fans.start;
+        // the fan meter starts on the home team's side (the contest: in the middle, and it stays there)
+        state.fans = state.contest ? 0 : (state.home === player ? 1 : -1) * SETTINGS.fans.start;
         for (const s of [player, rival]) { s.run = 0; s.crowdFire = false; }
         // Spots: everyone starts at spot 1 and shoots 5 from each, in order.
         // options.freeSpots (the sandbox) lets A / D move you instead.
@@ -1495,7 +1559,7 @@ const Game = (function () {
             : (state.practice ? 0 : 1 + Math.floor(Math.random() * SPOTS.length));
 
         state.mode = 'playing';
-        state.timeLeft = options.length || SETTINGS.gameLength;
+        state.timeLeft = options.length || (state.contest ? CONTEST.length : SETTINGS.gameLength);
         state.elapsed = 0;
         state.overtime = false;
         state.buzzer = false;
@@ -1508,7 +1572,7 @@ const Game = (function () {
         state.followBall = null;
         // one surprise Money Rack per game, somewhere in the middle
         // (not in very short test games)
-        state.moneyRackAt = state.timeLeft >= 60 && !state.practice ? state.timeLeft * randomBetween(0.35, 0.75) : 0;
+        state.moneyRackAt = state.timeLeft >= 60 && !state.practice && !state.contest ? state.timeLeft * randomBetween(0.35, 0.75) : 0;
         if (state.twist === 'heatingStart') rival.streak = 2;      // Home Gym boss starts already Heating Up
         state.moneyRack = 0;
 
@@ -1526,8 +1590,9 @@ const Game = (function () {
         hud('hidePick');
         hud('showCourt', state.court);
         showSpot();
+        showRacks();
         hud('setTwoPlayer', state.twoPlayer);
-        if (state.twoPlayer) hud('showBanner', 'HOME COURT: ' + state.home.name, 'overtime');
+        if (state.twoPlayer && !state.contest) hud('showBanner', 'HOME COURT: ' + state.home.name, 'overtime');
         showWind();
         hud('hideMenus');
         emit('start');
@@ -1568,6 +1633,7 @@ const Game = (function () {
 
     // The clock reached 0 and every ball has landed
     function endOfClock() {
+        if (state.contest) { gameOver(); return; }     // the contest has no overtime: a tie is a tie
         // the tutorial race must reach overtime: if you somehow pulled more than
         // 10 ahead, Coach hits a deep buzzer-beater (or misses one) to stay close
         if (state.twist === 'tutorialRace' && !state.overtime) {
@@ -1720,7 +1786,7 @@ const Game = (function () {
         hud('updateEffects', chips);
         // the fan meter slowly drifts back toward the home team's side
         if (!state.practice) {
-            const home = (state.home === player ? 1 : -1) * SETTINGS.fans.start;
+            const home = state.contest ? 0 : (state.home === player ? 1 : -1) * SETTINGS.fans.start;
             const step = SETTINGS.fans.drift * crowdWeight() * dt;
             state.fans += Math.max(-step, Math.min(step, home - state.fans));
             keepFans();
@@ -1729,9 +1795,11 @@ const Game = (function () {
         if (state.twoPlayer) hud('updateEffects2', PU.describe(rival));
         showWind();
 
+        // the contest: once both shooters have shot all 25 balls, the clock stops
+        if (state.contest && !state.buzzer && contestDone(player) && contestDone(rival)) buzzer();
         if (state.buzzer) {
             if (ballsInPlay() === 0) endOfClock();
-        } else if (!state.practice && state.refLeft === 0) {
+        } else if (!state.practice && !state.contest && state.refLeft === 0) {
             // the first pick comes early if you already made 2 shots
             const makes = state.twoPlayer ? Math.max(player.made, rival.made) : player.made;
             const early = state.pickNumber === 0 && makes >= SETTINGS.earlyPickMakes &&
@@ -1750,12 +1818,12 @@ const Game = (function () {
 
     // (a match modifier's start() gets this object, so it can change anything the game exposes)
     const api = {
-        state, player, rival, SPOTS, SETTINGS, TIERS, RIVALS, SEED_RANGE,
+        state, player, rival, SPOTS, CONTEST, SETTINGS, TIERS, RIVALS, SEED_RANGE,
         start, shoot, shoot2, update, on,
         spotPosition, shotVelocity, makeWindow, tierFor, pointsFor, perfectAim, powerZone, aimZone, makeWindowFull, greenZone, zoneVisible, aimShake, lean, fanFavorite, heatTier, pullFans,
         throwBall, applyCard, choosePick, opponentOf, setCourt, forcePick, clearBalls, quit, pause, resume, tutorialMoneySpot, seededRandom,
         timeLeftFor, clockRunning, canShoot, windFor, slipFor, stormFor, viewLooks, meterSpeed, meterBands, meterMods,
-        rerollPick, useModifier, hasMod, makeAllPermanent
+        rerollPick, useModifier, hasMod, makeAllPermanent, spotList, contestDone
     };
     return api;
 })();
