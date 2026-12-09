@@ -178,6 +178,8 @@ const Game = (function () {
         moneyRack: 0,                   // seconds of Money Rack left (0 = not running)
         practice: false,                // true = no clock, no rival, no picks (tutorial and sandbox)
         twoPlayer: false,               // true = the "rival" is a second person on the same keyboard
+        online: null,                   // online play (online.js): { role: 'host' | 'guest' }; the rival is on the other computer
+        endSent: false,                 // online: this computer's clock is over and every ball has landed (sent once)
         contest: false,                 // true = the 3-Point Contest minigame (see CONTEST)
         contestAI: null,                // the contest: { accuracy, pace, rackForm, clutch, timer } when the computer shoots this turn
         home: null,                     // the home team: you against the AI; the coin-flip winner in two-player
@@ -685,6 +687,9 @@ const Game = (function () {
     // The ball dropped through the rim (from physics.js)
     function ballThrough(ball, info) {
         ball.resolved = true;
+        // online: the opponent's ball only looks like it goes in here; its real
+        // result comes from their own computer (remoteResult)
+        if (isRemote(ball)) { sound('swish'); emit('through', { shooter: ball.owner, ball: ball, swish: info.swish, bank: info.bank, vel: ball.vel.slice() }); return; }
         ball.outcome = { make: true, info: info };
         sound('swish');                 // the net, on every make (the rim and board make their own sounds first)
         emit('through', { shooter: ball.owner, ball: ball, swish: info.swish, bank: info.bank, vel: ball.vel.slice() });
@@ -693,6 +698,7 @@ const Game = (function () {
     // The ball reached the floor without going in
     function ballMissed(ball) {
         ball.resolved = true;
+        if (isRemote(ball)) return;         // online: its result comes from the other computer
         // Rim Magnet: a shot that touched the rim rolls in instead
         if (ball.touchedRim && !ball.bricked && PU.has(ball.owner, 'magnet')) {
             ball.outcome = { make: true, info: { swish: false, bank: !!ball.touchedBoard, magnet: true } };
@@ -712,6 +718,8 @@ const Game = (function () {
             const make = hasMod('rightwrong') ? !ball.outcome.make : ball.outcome.make;
             if (make) basket(ball, ball.outcome.make ? ball.outcome.info : { swish: false, bank: false });
             else miss(ball);
+            // every counted shot, whatever power-ups did to it (online.js sends your results from this)
+            emit('settled', { shooter: shooter, ball: ball, make: make });
         }
     }
 
@@ -725,9 +733,11 @@ const Game = (function () {
         // Jackpot: a 25% chance this make is worth x5
         const jackpot = PU.has(shooter, 'jackpot') && Math.random() < PU.power(shooter, 'jackpot');
         if (jackpot) hud('showToast', 'JACKPOT! x5', shooter === player ? 'buff' : 'sabotage');
-        const points = pointsFor(shooter, ball.points, Object.assign({ jackpot: jackpot }, info), ball.spot, ball);
+        // (online: the opponent's computer already worked out what their make was worth)
+        const points = ball.netPoints !== undefined ? ball.netPoints : pointsFor(shooter, ball.points, Object.assign({ jackpot: jackpot }, info), ball.spot, ball);
         PU.countDown(shooter, 'makes');             // "next N makes" effects lose one
         shooter.score += points;
+        ball.scoredPoints = points;
         markRack(ball, 'make');
         // the fan meter: a make pulls the crowd, more for a swish, a three, or a run
         const fan = SETTINGS.fans;
@@ -767,7 +777,7 @@ const Game = (function () {
         const floor = PU.power(shooter, 'iron');
         shooter.streak = floor && shooter.streak >= floor ? floor : 0;
         shooter.crowdFire = false;                  // a miss ends a crowd-given On Fire
-        const airball = !ball.touchedRim && !ball.touchedBoard;
+        const airball = ball.netAirball !== undefined ? ball.netAirball : !ball.touchedRim && !ball.touchedBoard;
         pullFans(opponentOf(shooter), airball ? SETTINGS.fans.airball : SETTINGS.fans.miss);
         showScores();
         emit('miss', {
@@ -777,6 +787,52 @@ const Game = (function () {
     }
 
     Physics.onBasket = ballThrough;
+
+    // ---------- Online (online.js): the opponent is on another computer ----------
+    // Their computer sends each shot (where the ball left the hands, its speed,
+    // the wind) and the ball is thrown again here on their hoop, so it flies the
+    // same way. Whether it went in, and what it was worth, comes from their
+    // computer afterwards: each game is the judge of its own player's shots, so
+    // the two screens can never disagree about a score.
+    function isRemote(ball) { return !!state.online && ball.owner === rival; }
+    function remoteShot(m) {
+        if (!state.online || state.mode !== 'playing') return null;
+        rival.spot = Math.max(1, Math.min(SPOTS.length, Math.round(m.spot)));
+        const base = rival.hoop.base;                   // (positions come relative to the shooter's own hoop)
+        const ball = launchBall(rival, [base[0] + m.pos[0], m.pos[1], base[2] + m.pos[2]], m.vel.slice(), m.points, false, {});
+        ball.wind = m.wind.slice();
+        ball.spot = rival.spot;
+        ball.netId = m.id;
+        rival.attempts++;
+        rival.spotStats[rival.spot - 1].attempts++;
+        sound('shoot');
+        emit('shoot', { shooter: rival, ball: ball });
+        return ball;
+    }
+    function remoteResult(m) {
+        if (!state.online || (state.mode !== 'playing' && state.mode !== 'paused')) return;
+        const ball = rival.queue.find((b) => b.netId === m.id && !b.outcome);
+        if (ball) {
+            ball.outcome = m.make ? { make: true, info: { swish: m.swish, bank: m.bank } } : { make: false };
+            ball.netPoints = m.points;
+            ball.netAirball = m.airball;
+            settle(rival);
+        }
+        // their computer's total is the real one
+        if (rival.score !== m.score) { rival.score = m.score; showScores(); }
+    }
+    // The guest's clock follows the host's (sent every second)
+    function syncClock(timeLeft, overtime) {
+        if (!state.online || state.online.role !== 'guest' || state.mode !== 'playing' || state.buzzer) return;
+        if (overtime !== state.overtime) return;
+        if (Math.abs(state.timeLeft - timeLeft) > 0.25) { state.timeLeft = Math.max(0, timeLeft); showClock(true); }
+    }
+    // The host's decision at the end of the clock: one minute of overtime, or the end
+    function finish(forced, rivalScore) {
+        if (state.mode !== 'playing' && state.mode !== 'paused') return;
+        if (rivalScore !== undefined && isFinite(rivalScore)) { rival.score = rivalScore; showScores(); }
+        gameOver(forced);
+    }
     Physics.onBounce = function (ball, surface, speed) {
         sound(surface);                 // 'rim', 'board', 'floor', 'pole'
         emit('bounce', { ball: ball, surface: surface, speed: speed });
@@ -1530,6 +1586,8 @@ const Game = (function () {
         state.contest = options.mode === 'threes';
         state.contestAI = state.contest && options.shooterAI ? Object.assign({}, options.shooterAI, { timer: options.shooterAI.pace }) : null;
         state.twoPlayer = !!options.twoPlayer && !state.contest;
+        state.online = options.online && !state.contest ? options.online : null;
+        state.endSent = false;
         state.home = player;
         state.twist = options.twist || null;
         // the daily challenge and challenge codes fix the difficulty (input.js locks the slider)
@@ -1578,6 +1636,13 @@ const Game = (function () {
             rival.name = 'P2';
             state.home = Math.random() < 0.5 ? player : rival;
         }
+        if (state.online) {
+            // online: the other person plays the rival from their computer (online.js);
+            // the host's coin flip decided home court
+            rival.ai = null;
+            rival.name = options.rivalName || 'Opponent';
+            state.home = options.home === 'rival' ? rival : player;
+        }
         // the fan meter starts on the home team's side (the contest: in the middle, and it stays there)
         state.fans = state.contest ? 0 : (state.home === player ? 1 : -1) * SETTINGS.fans.start;
         for (const s of [player, rival]) { s.run = 0; s.crowdFire = false; }
@@ -1590,7 +1655,7 @@ const Game = (function () {
         // Money spot: each shooter's makes from one chosen spot count double.
         // 0 = none. The AI rival picks its spot at random.
         player.moneySpot = options.moneySpot || 0;
-        rival.moneySpot = state.twoPlayer ? (options.moneySpot2 || 0)
+        rival.moneySpot = state.twoPlayer ? (options.moneySpot2 || 0) : state.online ? 0
             : (state.practice ? 0 : 1 + Math.floor(Math.random() * SPOTS.length));
 
         state.mode = 'playing';
@@ -1608,6 +1673,7 @@ const Game = (function () {
         // one surprise Money Rack per game, somewhere in the middle
         // (not in very short test games)
         state.moneyRackAt = state.timeLeft >= 60 && !state.practice && !state.contest ? state.timeLeft * randomBetween(0.35, 0.75) : 0;
+        if (options.moneyRackAt !== undefined) state.moneyRackAt = options.moneyRackAt;      // online: the host chose it for both
         if (state.twist === 'heatingStart') rival.streak = 2;      // Home Gym boss starts already Heating Up
         state.moneyRack = 0;
 
@@ -1682,28 +1748,38 @@ const Game = (function () {
         let close = Math.abs(player.score - rival.score) <= SETTINGS.overtimeMargin;
         if (hasMod('streak')) close = player.bestStreak === rival.bestStreak;      // Streak: only a tied longest streak goes on
         if (hasMod('crunch')) close = true;                                         // Crunch Time: always overtime
-        if (close && !state.overtime) {
-            // a close game (within 10 points): one minute of overtime, starting with a power-up pick
-            state.overtime = true;
-            state.buzzer = false;
-            state.timeLeft = SETTINGS.overtimeLength;
-            player.clockCut = 0;            // overtime starts both clocks fresh
-            rival.clockCut = 0;
-            showClock(true);
-            hud('showBanner', 'OVERTIME', 'overtime');
-            emit('overtime');
-            if (hasMod('crunch')) giveLegendaries();       // Crunch Time: a free legendary now and at 30 seconds
-            startPick();
-        } else {
-            gameOver();
+        if (state.online) {
+            // online: the host decides overtime or the end once both clocks are
+            // done (online.js), so both screens agree
+            if (!state.endSent) { state.endSent = true; emit('localend', { score: player.score, close: close && !state.overtime }); }
+            return;
         }
+        if (close && !state.overtime) beginOvertime();
+        else gameOver();
+    }
+    // A close game (within 10 points): one minute of overtime, starting with a
+    // power-up pick (not online yet: no power-ups there)
+    function beginOvertime() {
+        state.overtime = true;
+        state.buzzer = false;
+        state.timeLeft = SETTINGS.overtimeLength;
+        player.clockCut = 0;            // overtime starts both clocks fresh
+        rival.clockCut = 0;
+        showClock(true);
+        hud('showBanner', 'OVERTIME', 'overtime');
+        emit('overtime');
+        if (hasMod('crunch')) giveLegendaries();       // Crunch Time: a free legendary now and at 30 seconds
+        state.endSent = false;
+        if (!state.online) startPick();
     }
 
-    function gameOver() {
+    // forced (optional): the result whatever the score ('win' when the online opponent leaves)
+    function gameOver(forced) {
         state.mode = 'gameover';
         state.result = player.score > rival.score ? 'win' : player.score < rival.score ? 'lose' : 'tie';
+        if (forced) state.result = forced;
         // the Streak match modifier: the longest streak of the game wins (the score only breaks a tie)
-        if (hasMod('streak') && player.bestStreak !== rival.bestStreak) state.result = player.bestStreak > rival.bestStreak ? 'win' : 'lose';
+        if (!forced && hasMod('streak') && player.bestStreak !== rival.bestStreak) state.result = player.bestStreak > rival.bestStreak ? 'win' : 'lose';
         hud('updateEffects', []);
         emit('gameover', { result: state.result });
         hud('showGameOver');            // menus.js shows the result screen
@@ -1722,7 +1798,7 @@ const Game = (function () {
     function quit() { state.mode = 'menu'; player.balls = []; rival.balls = []; player.queue = []; rival.queue = []; hud('updateEffects', []); }
     // Pause menu (menus.js): everything stops, clock, balls and rival, until resume()
     function pause() {
-        if (state.mode !== 'playing') return false;
+        if (state.mode !== 'playing' || state.online) return false;     // (online: the other player's game goes on)
         state.mode = 'paused';
         return true;
     }
@@ -1835,7 +1911,7 @@ const Game = (function () {
         if (state.contest && !state.buzzer && contestDone(player)) buzzer();
         if (state.buzzer) {
             if (ballsInPlay() === 0) endOfClock();
-        } else if (!state.practice && !state.contest && state.refLeft === 0) {
+        } else if (!state.practice && !state.contest && !state.online && state.refLeft === 0) {     // (no power-up picks online yet)
             // the first pick comes early if you already made 2 shots
             const makes = state.twoPlayer ? Math.max(player.made, rival.made) : player.made;
             const early = state.pickNumber === 0 && makes >= SETTINGS.earlyPickMakes &&
@@ -1848,7 +1924,7 @@ const Game = (function () {
     if (typeof window !== 'undefined') {
         window.onShoot = shoot;                 // input.js calls this on Space release
         window.onShoot2 = shoot2;               // ...and this when Player 2 releases Enter
-        window.onRestart = function () { if (!state.contest) start(); };    // input.js calls this on R (not in the contest: no do-overs)
+        window.onRestart = function () { if (!state.contest && !state.online) start(); };    // input.js calls this on R (not in the contest or online: no do-overs)
         window.gameInstance = { start, setCourt };
     }
 
@@ -1859,7 +1935,8 @@ const Game = (function () {
         spotPosition, shotVelocity, makeWindow, tierFor, pointsFor, perfectAim, powerZone, aimZone, makeWindowFull, greenZone, zoneVisible, aimShake, aimSway, lean, fanFavorite, heatTier, pullFans,
         throwBall, applyCard, choosePick, opponentOf, setCourt, forcePick, clearBalls, quit, pause, resume, tutorialMoneySpot, seededRandom,
         timeLeftFor, clockRunning, canShoot, windFor, slipFor, stormFor, viewLooks, meterSpeed, meterBands, meterMods,
-        rerollPick, useModifier, hasMod, makeAllPermanent, spotList, contestDone
+        rerollPick, useModifier, hasMod, makeAllPermanent, spotList, contestDone,
+        remoteShot, remoteResult, syncClock, beginOvertime, finish
     };
     return api;
 })();

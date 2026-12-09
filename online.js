@@ -1,0 +1,155 @@
+// online.js — 2 Players on two computers, part 2: the match.
+//
+// net.js connects the two computers; this file plays a Quick Match over
+// that connection. Each computer runs its own game with its own player as
+// "you" and the other person as the rival (game.js, state.online):
+//   - Your shots are sent as they leave your hands (where from, how fast,
+//     the wind), and thrown again on your hoop on their screen.
+//   - Your game alone decides whether your shot went in and what it was
+//     worth, and sends that with your new total. So the two screens can
+//     never disagree about a score.
+//   - The host runs the clock (sent every second, the guest follows it),
+//     chose home court and the Money Rack, and decides overtime and the
+//     final result once both clocks are done and every ball has landed.
+// No power-ups yet (both see the same cards in a later step), no pause (the
+// other player's game goes on), and no gold, XP or leaderboard entries, so
+// nobody can farm them.
+
+const Online = (function () {
+    const MATCH_SECONDS = 120;
+    let shotId = 0;
+    let clockTimer = null;
+    let lastStart = null;               // the last match's start message (a rematch keeps the court)
+    let hostDone = false;               // host: my clock is over and my balls have landed
+    let guestScore = null;              // host: the guest's final score, once their clock is done
+    let iWant = false, theyWant = false;    // rematch
+
+    const isHost = () => Net.state.role === 'host';
+    const inMatch = () => !!Game.state.online && (Game.state.mode === 'playing' || Game.state.mode === 'paused');
+
+    // A position relative to your own hoop (the other computer puts it on its copy of your hoop)
+    function fromHoop(pos) {
+        const base = Game.player.hoop.base;
+        return [pos[0] - base[0], pos[1], pos[2] - base[2]];
+    }
+
+    // ---------- Starting ----------
+    // The host picks the court and presses Start; both games start at once
+    function hostStart(court) {
+        if (!isHost() || !Net.connected()) return;
+        const m = {
+            t: 'start', court: court, seed: Math.floor(Math.random() * Game.SEED_RANGE),
+            home: Math.random() < 0.5 ? 'host' : 'guest',              // the coin flip for home court
+            moneyRackAt: MATCH_SECONDS * (0.35 + Math.random() * 0.4),  // when the surprise Money Rack comes
+            length: MATCH_SECONDS
+        };
+        Net.send(m);
+        launch(m);
+    }
+    function launch(m) {
+        lastStart = m;
+        shotId = 0;
+        hostDone = false; guestScore = null;
+        iWant = theyWant = false;
+        const homeIsMe = (m.home === 'host') === isHost();
+        if (typeof Cards !== 'undefined') Cards.previewBall = null;
+        if (document.activeElement) document.activeElement.blur();
+        Game.start({
+            mode: 'online', online: { role: Net.state.role }, court: m.court, seed: m.seed,
+            home: homeIsMe ? 'player' : 'rival', moneyRackAt: m.moneyRackAt, length: m.length,
+            rivalName: Net.state.them, moneySpot: Cards.getSave().moneySpot || 3
+        });
+        showBanner('HOME COURT: ' + (homeIsMe ? 'YOU' : Net.state.them.toUpperCase()), 'overtime');
+        clearInterval(clockTimer);
+        if (isHost()) clockTimer = setInterval(sendClock, 1000);
+    }
+    function sendClock() {
+        if (!inMatch()) { clearInterval(clockTimer); return; }
+        if (!Game.state.buzzer) Net.send({ t: 'clock', timeLeft: Game.state.timeLeft, overtime: Game.state.overtime });
+    }
+
+    // ---------- Your shots and results go to the other computer ----------
+    Game.on((name, d) => {
+        if (!Game.state.online) return;
+        if (name === 'shoot' && d.shooter === Game.player) {
+            d.ball.netId = ++shotId;
+            Net.send({ t: 'shot', id: shotId, spot: d.ball.spot, points: d.ball.points,
+                pos: fromHoop(d.ball.pos), vel: d.ball.vel.slice(), wind: (d.ball.wind || [0, 0, 0]).slice() });
+        }
+        if (name === 'settled' && d.shooter === Game.player && d.ball.netId) {
+            const info = (d.ball.outcome && d.ball.outcome.info) || {};
+            Net.send({ t: 'result', id: d.ball.netId, make: !!d.make, swish: !!info.swish, bank: !!info.bank,
+                airball: !d.ball.touchedRim && !d.ball.touchedBoard, points: d.make ? (d.ball.scoredPoints || 0) : 0,
+                score: Game.player.score });
+        }
+        // my clock is over and my balls have landed
+        if (name === 'localend') {
+            if (isHost()) { hostDone = true; decide(); }
+            else Net.send({ t: 'done', score: Game.player.score });
+        }
+        if (name === 'gameover') clearInterval(clockTimer);
+    });
+
+    // ---------- The other computer's messages ----------
+    Net.on('start', (m) => { if (!isHost()) launch(m); });
+    Net.on('shot', (m) => { if (inMatch()) Game.remoteShot(m); });
+    Net.on('result', (m) => { if (inMatch()) Game.remoteResult(m); });
+    Net.on('clock', (m) => { if (inMatch()) Game.syncClock(m.timeLeft, m.overtime); });
+    Net.on('done', (m) => { if (isHost() && inMatch()) { guestScore = m.score; decide(); } });
+    Net.on('overtime', () => { if (!isHost() && inMatch()) Game.beginOvertime(); });
+    Net.on('end', (m) => { if (!isHost() && inMatch()) Game.finish(undefined, m.hostScore); });
+    Net.on('rematch', () => {
+        theyWant = true;
+        if (iWant) { if (isHost()) hostStart(lastStart.court); }
+        else showToast(`${Net.state.them} wants a rematch`, 'buff');
+        showRematch();
+    });
+
+    // Host: once both clocks are done, it is overtime (within 10 points, first
+    // time only) or the end
+    function decide() {
+        if (!hostDone || guestScore === null) return;
+        const me = Game.player.score;
+        const close = Math.abs(me - guestScore) <= Game.SETTINGS.overtimeMargin && !Game.state.overtime;
+        hostDone = false;
+        const them = guestScore;
+        guestScore = null;
+        if (close) {
+            Net.send({ t: 'overtime' });
+            Game.beginOvertime();
+        } else {
+            Net.send({ t: 'end', hostScore: me, guestScore: them });
+            Game.finish(undefined, them);
+        }
+    }
+
+    // ---------- The other player left ----------
+    Net.on('status', (s) => {
+        if (s.status !== 'closed') return;
+        clearInterval(clockTimer);
+        if (inMatch()) {
+            Game.finish('win');
+            showToast(`${s.them || 'Your opponent'} left the match. You win!`, 'buff');
+        }
+        showRematch();
+    });
+
+    // ---------- Rematch (the result screen's Play Again button) ----------
+    function rematch() {
+        if (!Net.connected()) { showToast(`${Net.state.them || 'Your opponent'} has left`, 'sabotage'); return; }
+        iWant = true;
+        Net.send({ t: 'rematch' });
+        if (theyWant && isHost()) hostStart(lastStart.court);
+        showRematch();
+    }
+    // The button says where the rematch stands
+    function showRematch() {
+        const button = document.getElementById('btn-again');
+        if (!button || !Game.state.online) return;
+        button.disabled = !Net.connected() || (iWant && !theyWant);
+        button.textContent = !Net.connected() ? 'Opponent left'
+            : iWant ? `Waiting for ${Net.state.them}...` : theyWant ? 'Accept rematch' : 'Rematch';
+    }
+
+    return { hostStart, rematch, showRematch, inMatch };
+})();

@@ -9,7 +9,8 @@ const Menus = (function () {
 
     // ---------- Showing one screen at a time ----------
     function show(name) {
-        if (name !== 'online' && typeof Net !== 'undefined' && Net.state.role) Net.leave();      // leaving the online screen ends the connection
+        // leaving the Local multiplayer screen ends the connection (the match and its results keep it)
+        if (name !== 'online' && name !== 'result' && typeof Net !== 'undefined' && Net.state.role) Net.leave();
         overlay.style.display = 'flex';
         for (const screen of overlay.querySelectorAll('.screen')) {
             screen.style.display = screen.id === 'screen-' + name ? 'flex' : 'none';
@@ -26,7 +27,13 @@ const Menus = (function () {
 
     $('btn-campaign').addEventListener('click', () => show('campaign'));
     $('btn-quick').addEventListener('click', () => show('quick'));
-    $('btn-versus').addEventListener('click', () => show('versus'));
+    $('btn-versus').addEventListener('click', () => show('multiplayer'));
+    $('mp-coop').addEventListener('click', () => show('versus'));
+    $('mp-local').addEventListener('click', () => {
+        $('online-name').value = $('online-name').value || Leaderboards.getName() || '';
+        show('online');
+        showOnline(Net.state);
+    });
     $('btn-cards').addEventListener('click', () => show('cards'));
     $('btn-player').addEventListener('click', () => { show('player'); fillPlayer(); });
     $('btn-boards').addEventListener('click', () => show('boards'));
@@ -38,9 +45,14 @@ const Menus = (function () {
     for (const b of document.querySelectorAll('.back-btn')) b.addEventListener('click', () => show(b.dataset.back || 'main'));
     $('btn-menu').addEventListener('click', () => {
         const mode = Game.state.options.mode;
-        show(mode === 'campaign' ? 'campaign' : mode === 'daily' ? 'daily' : 'main');
+        show(mode === 'campaign' ? 'campaign' : mode === 'daily' ? 'daily' : mode === 'online' ? 'multiplayer' : 'main');
     });
-    $('btn-again').addEventListener('click', () => Game.start());
+    // Play Again (online: ask for a rematch; it starts when both want one)
+    $('btn-again').addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        if (Game.state.options.mode === 'online') Online.rematch();
+        else Game.start();
+    });
 
     // ---------- Your player: skin tone and hair style ----------
     // The choice is saved with your progress (cards.js) and used by shooter.js.
@@ -131,11 +143,6 @@ const Menus = (function () {
     // Host: get a room code and wait. Join: type a friend's code. Once the two
     // are connected both see the lobby: names, the ping and a Wave button to
     // check that messages get through. (Online matches are the next step.)
-    $('versus-online').addEventListener('click', () => {
-        $('online-name').value = $('online-name').value || Leaderboards.getName() || '';
-        show('online');
-        showOnline(Net.state);
-    });
     for (const id of ['online-name', 'online-code']) {
         // While typing, keys must not shoot, restart (R) or change the camera (C)
         for (const type of ['keydown', 'keyup']) $(id).addEventListener(type, (e) => e.stopPropagation());
@@ -146,6 +153,8 @@ const Menus = (function () {
     $('online-join').addEventListener('click', (e) => { e.target.blur(); Net.join($('online-code').value, $('online-name').value); });
     $('online-leave').addEventListener('click', (e) => { e.target.blur(); Net.leave(); });
     $('online-wave').addEventListener('click', (e) => { e.target.blur(); if (Net.send({ t: 'wave' })) showToast('You waved', 'buff'); });
+    for (const court of Courts.LIST) $('online-court').add(new Option(`${court.name} (${court.difficulty})`, court.id));
+    $('online-start').addEventListener('click', (e) => { e.target.blur(); Online.hostStart($('online-court').value); });
     Net.on('wave', () => { showToast(`${Net.state.them} waved`, 'buff'); playSound('click'); });
     Net.on('status', showOnline);
     function showOnline(s) {
@@ -165,6 +174,11 @@ const Menus = (function () {
             connected: 'Connected!'
         }[s.status] || '';
         $('online-players').textContent = s.status === 'connected' ? `${s.me} (you) and ${s.them}` : '';
+        // the host picks the court and starts; the guest waits
+        const host = s.role === 'host';
+        $('online-court-row').style.display = host ? '' : 'none';
+        $('online-start').style.display = host ? '' : 'none';
+        $('online-wait').textContent = host ? '' : `Waiting for ${s.them} to start the match.`;
         $('online-ping').textContent = s.ping === null ? '' : `Messages take ${s.ping} ms there and back` +
             (s.ping < 60 ? ' (fast)' : s.ping < 150 ? ' (fine)' : ' (slow: shots may show up late)');
         $('online-error').textContent = s.status === 'closed' ? s.error : '';
@@ -336,6 +350,13 @@ const Menus = (function () {
         showStats();
         showChallenge();
         show('result');
+        // Play Again: a rematch online, otherwise the same match again
+        $('btn-again').disabled = false;
+        $('btn-again').textContent = 'Play Again';
+        if (options.mode === 'online') {
+            $('result-reward').textContent = 'Online matches give no gold or XP.';
+            Online.showRematch();
+        }
     }
 
     // ---------- Post-game stats ----------
@@ -770,9 +791,19 @@ const Menus = (function () {
     // mouse is locked only frees the mouse in the browser, so losing the lock
     // in the middle of a match also opens the menu.
     const pauseOverlay = $('pause-overlay');
+    // Online the menu opens but nothing pauses: the other player's game goes on
+    let onlineMenu = false;
+    window.matchMenuOpen = () => onlineMenu;        // (input.js: no shooting while it is open)
     function pauseGame() {
-        if (!Game.pause()) return;
-        $('pause-restart').style.display = Game.state.contest ? 'none' : '';      // no do-overs in the 3-Point Contest
+        if (onlineMenu) return;
+        const online = !!Game.state.online && Game.state.mode === 'playing';
+        if (!online && !Game.pause()) return;
+        onlineMenu = online;
+        pauseOverlay.querySelector('h2').textContent = online ? 'Menu' : 'Paused';
+        $('pause-note').textContent = online ? 'The match goes on while this is open. Esc to go back.' : 'Esc or P to resume';
+        $('pause-quit').textContent = online ? 'Leave the match (you lose)' : 'Quit to Main Menu';
+        $('pause-resume').textContent = online ? 'Back to the match' : 'Resume';
+        $('pause-restart').style.display = Game.state.contest || online ? 'none' : '';      // no do-overs in the 3-Point Contest or online
         // drop any shot being charged, so letting go of Space later does not throw
         charging = false; power = 0; updatePowerMeter(0);
         charging2 = false; power2 = 0;
@@ -782,23 +813,26 @@ const Menus = (function () {
     }
     function resumeGame() {
         pauseOverlay.style.display = 'none';
+        onlineMenu = false;
         Game.resume();
         if (Game.state.options.mode !== 'sandbox') { wantLock = true; lockPointer(); }
     }
-    function leavePaused() { pauseOverlay.style.display = 'none'; }
+    function leavePaused() { pauseOverlay.style.display = 'none'; onlineMenu = false; }
     $('pause-btn').addEventListener('click', (e) => { e.stopPropagation(); pauseGame(); });
     $('pause-resume').addEventListener('click', (e) => { e.target.blur(); resumeGame(); });
     $('pause-restart').addEventListener('click', (e) => { e.target.blur(); leavePaused(); Game.start(); });
     $('pause-quit').addEventListener('click', (e) => {
         e.target.blur();
+        const online = Game.state.options.mode === 'online';
         leavePaused();
         Cards.previewBall = null;
         Game.quit();
-        show('main');
+        show(online ? 'multiplayer' : 'main');         // (online: leaving ends the connection; the other player wins)
     });
     document.addEventListener('keydown', (e) => {
         if (e.repeat || (e.code !== 'Escape' && e.code !== 'KeyP')) return;
-        if (Game.state.mode === 'playing') pauseGame();
+        if (onlineMenu) resumeGame();
+        else if (Game.state.mode === 'playing') pauseGame();
         else if (Game.state.mode === 'paused') resumeGame();
     });
     document.addEventListener('pointerlockchange', () => {
@@ -824,7 +858,7 @@ const Menus = (function () {
     setInterval(() => {
         const m = Game.state.mode;
         $('pause-btn').style.display = (m === 'playing' || m === 'paused') ? 'block' : 'none';
-        if (m !== 'paused' && pauseOverlay.style.display === 'flex') leavePaused();
+        if (m !== 'paused' && !(onlineMenu && m === 'playing') && pauseOverlay.style.display === 'flex') leavePaused();
     }, 150);
 
     show('main');

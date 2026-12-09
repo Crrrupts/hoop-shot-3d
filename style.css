@@ -1654,3 +1654,31 @@ body.show-fps #frame-stats, #frame-stats.full { display: block; }
 }
 #online-players { font-size: 18px; font-weight: bold; }
 .online-error { color: #ffb4a8 !important; max-width: 520px; }
+
+/* ---------- Multiplayer: co-op, local, online (menus.js) ---------- */
+.mp-choices { display: flex; gap: 16px; margin: 14px 0 10px; }
+.screen button.mp-choice {
+    width: 210px;
+    min-height: 150px;
+    padding: 16px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    text-align: left;
+    color: #fff;
+    background: rgba(16, 24, 38, 0.92);
+    border: 3px solid #fff;
+    border-radius: 20px;
+    font-family: system-ui, 'Segoe UI', sans-serif;
+    box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+}
+.mp-choice b { font-size: 20px; }
+.mp-choice span { font-size: 13px; line-height: 1.35; color: #c9d4e3; }
+.mp-choice em { margin-top: auto; font-style: normal; font-size: 12px; font-weight: bold; color: #9fb0c8; }
+.screen button.mp-choice:hover:not(:disabled) { border-color: #ef7d2d; background: rgba(30, 40, 60, 0.95); }
+.screen button.mp-choice:active:not(:disabled) { transform: translateY(3px); box-shadow: none; }
+.screen button.mp-choice:focus-visible { outline: 3px solid #ffd34d; outline-offset: 3px; }
+/* not ready yet: greyed out */
+.screen button.mp-choice:disabled { opacity: 0.45; cursor: not-allowed; border-color: #6b7a92; box-shadow: none; }

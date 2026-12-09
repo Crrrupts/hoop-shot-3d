@@ -16,7 +16,7 @@
 // gold, XP or leaderboard entries (so nobody can farm them).
 
 const Net = (function () {
-    const PROTOCOL = 1;
+    const PROTOCOL = 2;                                       // 2: online matches
     const PREFIX = 'hoopshot3d-v' + PROTOCOL + '-';         // a room code's id on the PeerJS server
     const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';  // no 0 / O or 1 / I / L to mix up
     const CODE_LENGTH = 5;
@@ -29,8 +29,21 @@ const Net = (function () {
         ping:  { at: 'number' },                              // how long a message takes there and back
         pong:  { at: 'number' },
         wave:  {},                                            // the lobby's Wave button (a connection check)
-        bye:   {}                                             // leaving on purpose
+        bye:   {},                                            // leaving on purpose
+        // ---- the match (online.js) ----
+        // host -> guest: start a match (court, power-up seed, who has home court, when the Money Rack comes)
+        start: { court: 'string', seed: 'number', home: 'string', moneyRackAt: 'number', length: 'number' },
+        // a shot: where it left the hands (relative to the shooter's own hoop), its speed and the wind on it
+        shot:  { id: 'number', spot: 'number', points: 'number', pos: 'vec3', vel: 'vec3', wind: 'vec3' },
+        // that shot's result, as the shooter's own game decided it, and their new total
+        result: { id: 'number', make: 'boolean', swish: 'boolean', bank: 'boolean', airball: 'boolean', points: 'number', score: 'number' },
+        clock: { timeLeft: 'number', overtime: 'boolean' },   // host -> guest, every second
+        done:  { score: 'number' },                           // guest -> host: my clock is over and my balls have landed
+        overtime: {},                                         // host -> guest: it was close, one minute more
+        end:   { hostScore: 'number', guestScore: 'number' },  // host -> guest: the final score
+        rematch: {}                                           // I want to play again
     };
+    const BIGGEST = 1e10;                                     // no number in a message is bigger than this (a match seed is up to 2.2 billion)
 
     // ---------- Room codes ----------
     function makeCode(random) {
@@ -61,8 +74,13 @@ const Net = (function () {
         try { size = JSON.stringify(m).length; } catch (e) { return null; }
         if (size > MAX_MESSAGE) return null;
         for (const key of Object.keys(fields)) {
-            if (typeof m[key] !== fields[key]) return null;
-            if (fields[key] === 'number' && !isFinite(m[key])) return null;
+            const kind = fields[key], v = m[key];
+            if (kind === 'vec3') {                            // a position or speed: 3 ordinary numbers
+                if (!Array.isArray(v) || v.length !== 3 || !v.every((x) => typeof x === 'number' && isFinite(x) && Math.abs(x) < 1000)) return null;
+                continue;
+            }
+            if (typeof v !== kind) return null;
+            if (kind === 'number' && (!isFinite(v) || Math.abs(v) > BIGGEST)) return null;
         }
         return m;
     }

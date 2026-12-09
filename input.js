@@ -90,7 +90,8 @@ document.addEventListener('keydown', (e) => {
     if (e.code === 'Space') {
         e.preventDefault();
         // only charge while a game is running (not in menus or a power-up pick)
-        const playing = typeof Game === 'undefined' || Game.state.mode === 'playing';
+        // (not while the match menu is open online, where the match goes on)
+        const playing = typeof Game === 'undefined' || (Game.state.mode === 'playing' && !(window.matchMenuOpen && window.matchMenuOpen()));
         if (!e.repeat && playing) {
             charging = true;
             // game.js sets chargeSpeedScale for the Steady Hands and Fast Meter power-ups

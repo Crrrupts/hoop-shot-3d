@@ -182,10 +182,15 @@ const Settings = (function () {
         const slider = $('difficulty-slider');
         if (slider.dataset.lockedHere) { slider.disabled = false; delete slider.dataset.lockedHere; applyDifficulty(); }     // (a Reset during the match)
         if (document.activeElement) document.activeElement.blur();      // keep Space for shooting
-        if (cameFromPause && Game.state.mode === 'paused') $('pause-overlay').style.display = 'flex';
+        if (cameFromPause && inMatchMenu()) $('pause-overlay').style.display = 'flex';
         cameFromPause = false;
     }
     function isOpen() { return overlay.style.display === 'flex'; }
+    // Opened from the pause menu, and that menu is still there to go back to
+    // (online the match menu does not pause: the match goes on)
+    function inMatchMenu() {
+        return Game.state.mode === 'paused' || (!!Game.state.online && Game.state.mode === 'playing' && !!window.matchMenuOpen && window.matchMenuOpen());
+    }
 
     ball.addEventListener('click', (e) => { e.currentTarget.blur(); open(false); });
     $('pause-settings').addEventListener('click', (e) => { e.target.blur(); open(true); });
@@ -207,7 +212,7 @@ const Settings = (function () {
     setInterval(() => {
         const m = Game.state.mode;
         ball.style.display = (m === 'menu' || m === 'gameover') && !isOpen() ? 'block' : 'none';
-        if (isOpen() && cameFromPause && m !== 'paused') close();       // the match ended or was left
+        if (isOpen() && cameFromPause && !inMatchMenu()) close();       // the match ended or was left
     }, 150);
 
     return Object.assign(logic, { open, close, isOpen });

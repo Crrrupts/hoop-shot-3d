@@ -36,4 +36,17 @@ check('messages: an object without a type is ignored', !ok({ name: 'Sam' }));
 check('messages: inherited names are not types', !ok({ t: 'toString' }) && !ok({ t: 'constructor' }));
 check('messages: a huge message is ignored', !ok({ t: 'hello', name: 'x'.repeat(10000), protocol: 1 }));
 
+// ---------- Match messages ----------
+const start = { t: 'start', court: 'ymca', seed: 2176782335, home: 'host', moneyRackAt: 61.5, length: 120 };
+check('match: a start with the biggest seed is accepted', ok(start));
+check('match: a shot is accepted', ok({ t: 'shot', id: 1, spot: 3, points: 2, pos: [0.1, 2.1, 5.2], vel: [0, 4.5, -6.1], wind: [0.3, 0, 0] }));
+check('match: a shot with a broken position is ignored', !ok({ t: 'shot', id: 1, spot: 3, points: 2, pos: [0, 2], vel: [0, 4, -6], wind: [0, 0, 0] }) &&
+    !ok({ t: 'shot', id: 1, spot: 3, points: 2, pos: [0, 'x', 5], vel: [0, 4, -6], wind: [0, 0, 0] }) &&
+    !ok({ t: 'shot', id: 1, spot: 3, points: 2, pos: [0, 2, 5], vel: [0, 4, 1e9], wind: [0, 0, 0] }));
+check('match: a result is accepted', ok({ t: 'result', id: 1, make: true, swish: false, bank: false, airball: false, points: 2, score: 14 }));
+check('match: a result with a made-up kind of make is ignored', !ok({ t: 'result', id: 1, make: 'yes', swish: false, bank: false, airball: false, points: 2, score: 14 }));
+check('match: clock, done, overtime, end and rematch are accepted', ok({ t: 'clock', timeLeft: 88.2, overtime: false }) &&
+    ok({ t: 'done', score: 40 }) && ok({ t: 'overtime' }) && ok({ t: 'end', hostScore: 40, guestScore: 31 }) && ok({ t: 'rematch' }));
+check('match: an absurd number is ignored', !ok({ t: 'done', score: 1e12 }));
+
 finish();
