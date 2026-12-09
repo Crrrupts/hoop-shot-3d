@@ -69,7 +69,7 @@
     // ---------- Power meter zone ----------
     // The green zone is the power that scores for where you are aiming right
     // now, so it moves and changes size as you move the crosshair. It is
-    // hidden on Hard and under the Blind Meter sabotage.
+    // hidden only under the Blind Meter sabotage (the difficulty changes its size: Game.greenZone).
     const zoneKeys = ['', ''];
     const zoneAims = ['', ''], zoneTimes = [0, 0];
     function updateZones(shooter, which) {

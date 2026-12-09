@@ -142,9 +142,28 @@ check('Blind Meter hides it', !Game.zoneVisible(player));
 state.showZone = true;
 check('the sandbox "show green zone" box shows it anyway', Game.zoneVisible(player));
 state.showZone = false;
-globalThis.getDifficultySettings = () => ({ name: 'Hard', chargeSpeed: 110 });
-quietStart();
-check('Hard hides the green zone', !Game.zoneVisible(player));
+// the difficulty changes the green window's size, never hides it
+function zoneWidth(name, size) {
+    globalThis.getDifficultySettings = () => ({ name: name, greenSize: size });
+    quietStart();
+    const z = Game.greenZone(player, 0, 0);
+    return { zone: z, width: z.hi - z.lo, visible: Game.zoneVisible(player) };
+}
+const easyZone = zoneWidth('Easy', 1.3), mediumZone = zoneWidth('Medium', 1), hardZone = zoneWidth('Hard', 0.75);
+check('Hard still shows the green zone', hardZone.visible && easyZone.visible);
+check('the green window is bigger on Easy and smaller on Hard',
+    easyZone.width > mediumZone.width * 1.25 && hardZone.width < mediumZone.width * 0.8,
+    [easyZone, mediumZone, hardZone].map((d) => d.width.toFixed(1)).join(' / '));
+// a release at the very edges of Easy's bigger window still goes in
+let easyMakes = 0;
+for (const p of [easyZone.zone.lo, easyZone.zone.hi]) {
+    globalThis.getDifficultySettings = () => ({ name: 'Easy', greenSize: 1.3 });
+    quietStart();
+    Game.shoot(p, 0, 0);
+    run(5);
+    easyMakes += player.made;
+}
+check('Easy: a release at either edge of the bigger window goes in', easyMakes === 2);
 delete globalThis.getDifficultySettings;
 // Shaky Hands and rain shake the crosshair instead of adding random error
 quietStart();

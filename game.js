@@ -461,12 +461,12 @@ const Game = (function () {
         return cache.zones.get(key);
     }
 
-    // Is the green zone drawn on a shooter's meter? Always, except on Hard
-    // and while the Blind Meter sabotage is on them. The placeholder mythic
-    // (and the sandbox's "show green zone" box) shows it anyway.
+    // Is the green zone drawn on a shooter's meter? Always, on every
+    // difficulty, except while the Blind Meter sabotage is on them. The
+    // placeholder mythic (and the sandbox's "show green zone" box) shows it anyway.
     function zoneVisible(shooter) {
         if (PU.has(shooter, 'placeholder') || (shooter === player && state.showZone)) return true;
-        return difficulty().name !== 'Hard' && !PU.has(shooter, 'blind');
+        return !PU.has(shooter, 'blind');
     }
 
     // A release in the green zone must go in. The zone is worked out for a
@@ -556,8 +556,8 @@ const Game = (function () {
             const cut = (hi - lo) * Math.min(0.9, SETTINGS.fans.shrink * crowdWeight()) / 2;
             lo += cut; hi -= cut;
         }
-        // green window cards: bigger (+power) or smaller (-power), around its middle
-        const scale = greenScale(shooter);
+        // green window cards: bigger (+power) or smaller (-power), around its middle; and the difficulty
+        const scale = greenScale(shooter) * (difficulty().greenSize || 1);     // (the difficulty: bigger on Easy, smaller on Hard)
         if (scale !== 1) {
             const middle = (lo + hi) / 2, half = (hi - lo) / 2 * scale;
             lo = middle - half; hi = middle + half;

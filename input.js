@@ -64,14 +64,15 @@ let currentCamera = 0;
 
 // Difficulty (1 = Easy, 2 = Medium, 3 = Hard)
 // These numbers are starting values, we tune them later.
-// Harder = faster meter and a stronger rival (see RIVALS in game.js).
-// Easy also shows the golden aim dot. Hard hides the meter's green zone.
+// Harder = faster meter, a smaller green window and a stronger rival (see RIVALS in game.js).
+// Easy also shows the golden aim dot.
 // The moving hoop is a power-up, not part of Hard.
 const DIFFICULTY_SETTINGS = {
     // chargeSpeed = how fast the power meter fills, in percent per second
-    1: { name: 'Easy',   chargeSpeed: 60 },
-    2: { name: 'Medium', chargeSpeed: 80 },
-    3: { name: 'Hard',   chargeSpeed: 110 }
+    // greenSize = how wide the meter's green window is, times normal
+    1: { name: 'Easy',   chargeSpeed: 60,  greenSize: 1.3 },
+    2: { name: 'Medium', chargeSpeed: 80,  greenSize: 1 },
+    3: { name: 'Hard',   chargeSpeed: 110, greenSize: 0.75 }
 };
 let difficulty = 2;
 

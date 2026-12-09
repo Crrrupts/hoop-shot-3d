@@ -683,7 +683,7 @@ const Menus = (function () {
     function applySandbox() {
         const inSandbox = Game.state.options.mode === 'sandbox' && Game.state.mode === 'playing';
         window.sandboxSlowMotion = inSandbox && $('sandbox-slow').checked;
-        Game.state.showZone = inSandbox && $('sandbox-zone').checked;      // "Show green zone (on Hard)"
+        Game.state.showZone = inSandbox && $('sandbox-zone').checked;      // "Always show green zone (even under Blind Meter)"
         if (!inSandbox) return;
         const effects = Game.player.effects;
         for (const card of PowerUps.LIST) {

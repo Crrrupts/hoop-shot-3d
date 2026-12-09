@@ -108,7 +108,7 @@ File: `input.js` (and the aiming part of `main.js`).
 
 **Pointer lock.** While you play, the browser hides the mouse pointer and keeps it inside the game (`lockPointer`), and reports only how far the mouse moved. That way the pointer can never hit the edge of the screen. The lock is released for menus, power-up picks and results; Esc releases it; a click on the game locks it again. If the browser refuses the lock, the crosshair follows the pointer instead.
 
-**Difficulty.** The slider picks one row of `DIFFICULTY_SETTINGS`: how fast the meter charges. `game.js` also uses the difficulty to choose the rival, to show the golden aim dot on Easy and to hide the green zone on Hard.
+**Difficulty.** The slider picks one row of `DIFFICULTY_SETTINGS`: how fast the meter charges and how wide the green window is (`greenSize`). `game.js` also uses the difficulty to choose the rival and to show the golden aim dot on Easy.
 
 **Talking to the rest of the game.** `input.js` does not know the rules. It keeps a few plain variables (`power`, `charging`, `currentSpot`, `currentCamera`, `aimX`, `aimY`) that other files read, and it calls three hooks: `window.onShoot`, `window.onShoot2` and `window.onRestart`.
 
