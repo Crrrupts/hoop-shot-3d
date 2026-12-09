@@ -70,9 +70,29 @@ const PowerUps = (function () {
         { id: 'double',   name: 'Double',        side: 'buff', rarity: 'rare', kind: 'next',
           text: 'Doubles your next power-up: strength, length and shots' },
 
+        // ----- Epic boosts -----
+        { id: 'greentime', name: 'Green Light',  side: 'buff', rarity: 'epic', kind: 'time', amount: 20, power: 1, ai: 0.10,
+          text: 'Your green window is doubled for 20 seconds' },
+        { id: 'white',    name: 'White Window',  side: 'buff', rarity: 'epic', kind: 'time', amount: 20, power: 0.5, ai: 0.06,
+          text: 'White zones beside your green: half the shots there go in (20s)' },
+        { id: 'shield',   name: 'Shield',        side: 'buff', rarity: 'epic', kind: 'charges', amount: 1,
+          text: 'Blocks the next sabotage against you' },
+        { id: 'bigrim',   name: 'Big Rim',       side: 'buff', rarity: 'epic', kind: 'time', amount: 20, power: 1,
+          text: 'Your rim doubles in size for 20 seconds' },
+        { id: 'comeback', name: 'Comeback',      side: 'buff', rarity: 'epic', kind: 'time', amount: 15, power: 3,
+          text: 'After each miss, your next shot is worth x3, for 15 seconds' },
+        { id: 'bubble',   name: 'Bubble',        side: 'buff', rarity: 'epic', kind: 'game', calm: true,
+          text: 'No wind or rain on your shots for the rest of the game' },
+        { id: 'spotlock', name: 'Spot Lock',     side: 'buff', rarity: 'epic', kind: 'time', amount: 20,
+          text: 'Every shot counts as your money spot (x2) for 20 seconds' },
+        { id: 'greenpts', name: 'Green Means Points', side: 'buff', rarity: 'epic', kind: 'time', amount: 20, power: 2,
+          text: 'Makes released in the green are worth +2 for 20 seconds' },
+        { id: 'triple',   name: 'Triple Threat', side: 'buff', rarity: 'epic', kind: 'time', amount: 30, power: 3,
+          text: 'Every 3rd make in a row is worth x3, for 30 seconds' },
+        { id: 'fullhouse', name: 'Full House',   side: 'buff', rarity: 'epic', kind: 'instant',
+          text: 'Your fan meter maxes out right away' },
+
         // (old cards, replaced rarity by rarity)
-        { id: 'wide',     name: 'Wide Rim',      side: 'buff', rarity: 'epic',      kind: 'time', amount: 15, power: 0.2,
-          text: 'Your rim is 20% wider for 15 seconds' },
         { id: 'freeze',   name: 'Time Freeze',   side: 'buff', rarity: 'legendary', kind: 'time', amount: 10,
           text: 'The clock and your opponent stop for 10 seconds while you keep shooting' },
         { id: 'money',    name: 'Moneyball',     side: 'buff', rarity: 'legendary', kind: 'time', amount: 20,
@@ -128,11 +148,30 @@ const PowerUps = (function () {
         { id: 'crowdturn', name: 'Crowd Turn',   side: 'sabotage', rarity: 'rare', kind: 'instant',
           text: 'Their fan meter resets to neutral' },
 
-        // (old cards, replaced rarity by rarity)
-        { id: 'moving',   name: 'Moving Hoop',   side: 'sabotage', rarity: 'epic',      kind: 'time', amount: 15,
+        // ----- Epic sabotages -----
+        { id: 'moving',   name: 'Moving Hoop',   side: 'sabotage', rarity: 'epic', kind: 'time', amount: 15,
           text: "Opponent's hoop slides side to side for 15 seconds" },
-        { id: 'slippery', name: 'Slippery Ball', side: 'sabotage', rarity: 'epic',      kind: 'time', amount: 15,
+        { id: 'slippery', name: 'Slippery Ball', side: 'sabotage', rarity: 'epic', kind: 'time', amount: 15,
           text: "Opponent's ball bounces wildly off the rim for 15 seconds" },
+        { id: 'freezeout', name: 'Freeze Out',   side: 'sabotage', rarity: 'epic', kind: 'shots', amount: 3, ai: -0.10,
+          text: 'Their power meter freezes in place for 3 shots' },
+        { id: 'thunder',  name: 'Thunderstorm',  side: 'sabotage', rarity: 'epic', kind: 'time', amount: 20, power: 1,
+          rain: 0.03, wind: 0.4, lightning: true, look: 'lightning', ai: -0.08,
+          text: 'Rain, wind and lightning on their court for 20 seconds' },
+        { id: 'ice',      name: 'Ice Court',     side: 'sabotage', rarity: 'epic', kind: 'time', amount: 15, power: 1, ai: -0.08,
+          text: 'Their aim slides around like on ice for 15 seconds' },
+        { id: 'autorelease', name: 'Auto Release', side: 'sabotage', rarity: 'epic', kind: 'shots', amount: 3, ai: -0.10,
+          text: 'Their meter lets go at a random point, for 3 shots' },
+        { id: 'oneball',  name: 'One at a Time', side: 'sabotage', rarity: 'epic', kind: 'time', amount: 15,
+          text: 'They can only have 1 ball in the air for 15 seconds' },
+        { id: 'greengone', name: 'Green Gone',   side: 'sabotage', rarity: 'epic', kind: 'time', amount: 20, ai: -0.10,
+          text: 'No green window for 20 seconds' },
+        { id: 'tricky',   name: 'Tricky',        side: 'sabotage', rarity: 'epic', kind: 'time', amount: 30, ai: -0.10,
+          text: 'Their meter shows 3 green windows for 30s. Only one is real' },
+        { id: 'quake',    name: 'Earthquake',    side: 'sabotage', rarity: 'epic', kind: 'time', amount: 15, power: 1, ai: -0.10,
+          text: 'Their screen and aim shake and their meter is fast for 15s' },
+
+        // (old cards, replaced rarity by rarity)
         { id: 'blackout', name: 'Blackout',      side: 'sabotage', rarity: 'legendary', kind: 'time', amount: 10, ai: -0.25,
           text: "Opponent's lights go out for 10 seconds, except a spotlight on the hoop" }
     ];

@@ -95,10 +95,39 @@
         }
         // (the crowd makes it bigger or smaller: Game.greenZone)
         const zone = show ? Game.greenZone(shooter, aim[0], aim[1]) : null;
-        const key = JSON.stringify(zone);
+        // White Window's white bands and Tricky's fake windows (Game.meterBands)
+        const bands = zone ? Game.meterBands(shooter, zone) : [];
+        const key = JSON.stringify([zone, bands]);
         if (key === zoneKeys[which]) return;        // nothing changed
         zoneKeys[which] = key;
         setSweetZone(zone, which);
+        setMeterBands(bands, which);
+    }
+
+    // How a power meter behaves right now (input.js asks): Freeze Out, Auto Release
+    window.meterMods = function (which) {
+        if (typeof Game === 'undefined' || Game.state.mode !== 'playing') return {};
+        return Game.meterMods(which === 0 ? Game.player : Game.rival);
+    };
+
+    // Ice Court: the crosshair keeps sliding, in a direction that slowly turns
+    function iceSlide(shooter, index, dt) {
+        const ice = PowerUps.power(shooter, 'ice');
+        if (!ice || Game.state.mode !== 'playing') return;
+        const t = performance.now() / 1000, speed = 70 * ice;          // pixels per second
+        const angle = t * 0.8 + index * 2.1 + Math.sin(t * 0.37) * 2;
+        moveCrosshair(index, crosshairs[index].x + Math.cos(angle) * speed * dt, crosshairs[index].y + Math.sin(angle) * speed * 0.6 * dt);
+    }
+    // Earthquake: that player's camera shakes (a copy of the rig, moved a little)
+    function quakeCamera(shooter, rig) {
+        const quake = PowerUps.power(shooter, 'quake');
+        if (!quake || Game.state.mode !== 'playing') return rig;
+        const t = performance.now() / 1000, s = 0.07 * quake;
+        const shake = [s * Math.sin(t * 31), s * Math.sin(t * 23 + 1), s * Math.sin(t * 27 + 2)];
+        return Object.assign({}, rig, {
+            eye: rig.eye.map((v, i) => v + shake[i]),
+            at: rig.at.map((v, i) => v + shake[i] * 1.6)
+        });
     }
 
     // Slow Green power-up: input.js asks this while a shot charges. It gives the
@@ -158,6 +187,8 @@
         Camera.update(dt);
 
         const player = Game.player, rival = Game.rival, two = Game.state.twoPlayer;
+        iceSlide(player, 0, dt);
+        if (two) iceSlide(rival, 1, dt);
         const aimStart = performance.now();
         updateAim(player, 0);
         if (two) updateAim(rival, 1); else { showCrosshair(1, null); showAimDot(1, null); }
@@ -180,7 +211,7 @@
         // which pictures to draw
         function viewOf(shooter, rig, rect) {
             return {
-                camera: rig, rect: rect, hoopX: shooter.hoop.base[0],
+                camera: quakeCamera(shooter, rig), rect: rect, hoopX: shooter.hoop.base[0],
                 fog: PowerUps.has(shooter, 'fog'), blackout: PowerUps.has(shooter, 'blackout'),
                 storm: Game.stormFor(shooter)           // rain and wind from weather cards on this player
             };
@@ -192,6 +223,9 @@
         const playingNow = Game.state.mode === 'playing' || Game.state.mode === 'paused';
         setViewEffects(0, playingNow ? Game.viewLooks(player) : []);
         setViewEffects(1, playingNow && two ? Game.viewLooks(rival) : []);
+        // Freeze Out: the iced-over meter
+        setMeterFrozen(0, playingNow && PowerUps.has(player, 'freezeout'));
+        setMeterFrozen(1, playingNow && two && PowerUps.has(rival, 'freezeout'));
         // an instant replay: full screen after the buzzer, or in the small view
         // during the game. Its view draws only the replay ball (view.balls).
         const replay = Replay.view();

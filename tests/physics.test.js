@@ -104,7 +104,7 @@ function windowWidth(rimScale) {
     return w ? w.hi - w.lo : 0;
 }
 const normal = windowWidth(1), wide = windowWidth(1.2), tiny = windowWidth(0.85);
-check('Wide Rim is easier, Tiny Rim is harder', wide > normal && tiny < normal,
+check('a bigger rim (Bigger Rim, Big Rim) is easier, Tiny Rim is harder', wide > normal && tiny < normal,
     `power window: tiny ${tiny}, normal ${normal}, wide ${wide}`);
 
 // 12. Rim and backboard feel: rolling, grip, and no ball stuck on the rim

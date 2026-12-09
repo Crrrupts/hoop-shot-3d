@@ -457,14 +457,14 @@ const Game = (function () {
     // Headband gear steadies it. The aim is always exactly where the
     // crosshair is drawn, so nothing about a shot is left to chance.
     function aimShake(shooter) {
-        const pixels = 16 * PU.power(shooter, 'shaky') + slipFor(shooter) * 250;
+        const pixels = 16 * PU.power(shooter, 'shaky') + 12 * PU.power(shooter, 'quake') + slipFor(shooter) * 250;
         return pixels * (shooter === player ? gear().wobbleScale : 1);
     }
 
     // How fast a shooter's power meter fills, times normal (input.js reads it
     // when a charge starts): Steady Hands slows it, Fast Meter speeds it up.
     function meterSpeed(shooter) {
-        return Math.max(0.3, 1 - PU.power(shooter, 'steady')) * (1 + PU.power(shooter, 'fast'));
+        return Math.max(0.3, 1 - PU.power(shooter, 'steady')) * (1 + PU.power(shooter, 'fast') + 0.3 * PU.power(shooter, 'quake'));
     }
 
     // ---------- The fan meter ----------
@@ -502,6 +502,7 @@ const Game = (function () {
     // smaller while the opponent is On Fire from a full meter. A release in it goes in.
     // real (optional): true = where the zone really is, ignoring Green Shift's move
     function greenZone(shooter, aimX, aimY, real) {
+        if (PU.has(shooter, 'greengone')) return null;                  // Green Gone: no green window at all
         const zone = aimZone(shooter, aimX, aimY);
         if (!zone) return null;
         let lo = zone.lo, hi = zone.hi;
@@ -532,7 +533,7 @@ const Game = (function () {
         shooter.greenShift = (Math.random() < 0.5 ? -1 : 1) * randomBetween(12, 22);
     }
     // How much the green window cards stretch a shooter's green zone (1 = normal)
-    const GREEN_BIGGER = ['green', 'biggreen'], GREEN_SMALLER = ['squeeze'];
+    const GREEN_BIGGER = ['green', 'biggreen', 'greentime'], GREEN_SMALLER = ['squeeze'];
     function greenScale(shooter) {
         let scale = 1;
         for (const id of GREEN_BIGGER) scale += PU.power(shooter, id);
@@ -576,10 +577,14 @@ const Game = (function () {
         // + bonuses
         if (info.bank) points += perks.bank || 0;                       // Bank Shots
         if (info.swish) points += PU.power(shooter, 'swish');           // Swish Bonus
+        points += perks.greenPts || 0;                                  // Green Means Points (released in the green)
         // x multipliers
         if (PU.has(shooter, 'momentum'))                                // Momentum: +1 for each make in a row before this one
             points += PU.power(shooter, 'momentum') * Math.max(0, shooter.streak - 1);
         if (PU.has(shooter, 'doublepts')) points *= 2;                  // Double Points
+        if (perks.comeback) points *= perks.comeback;                   // Comeback: the shot after a miss is x3
+        if (PU.has(shooter, 'triple') && shooter.streak > 0 && shooter.streak % 3 === 0)
+            points *= PU.power(shooter, 'triple');                      // Triple Threat: every 3rd make in a row x3
         if (state.moneyRack > 0) points *= 2;                           // Money Rack bonus round
         if ((spot && spot === shooter.moneySpot) || perks.asMoney) points *= 2;    // the money spot (or Spot Up)
         // the doubles multiply together (Inferno x Golden Ball x Money Rack x money
@@ -686,6 +691,7 @@ const Game = (function () {
         const shooter = ball.owner;
         if (ball.bonus) return;                     // Double Ball's extra ball can only help
         shooter.combo = 0;                          // the combo counts real makes in a row: any miss ends it
+        if (PU.has(shooter, 'comeback')) shooter.comeback = true;      // Comeback: the next shot is worth x3
         if (shooter.streak > 0 && PU.useOne(shooter, 'second')) return;     // Second Chance
         // Wristband gear: once a game, a miss may keep your streak
         if (shooter === player && tierFor(player.streak) && !player.freeMissUsed &&
@@ -756,7 +762,7 @@ const Game = (function () {
         return state.mode === 'playing' && !state.buzzer && shooter.cooldown <= 0 &&
             clockRunning(shooter) &&
             !PU.has(opponentOf(shooter), 'freeze') &&       // frozen by the opponent's Time Freeze
-            shooter.balls.length < SETTINGS.maxBalls;
+            shooter.balls.length < (PU.has(shooter, 'oneball') ? 1 : SETTINGS.maxBalls);      // One at a Time
     }
 
     // perks (optional): what the shot carries for scoring, from the moment it is thrown (see shotPerks)
@@ -780,17 +786,21 @@ const Game = (function () {
     // What a shot carries from the moment it is thrown, for scoring later
     // (the "next N shots" cards are used up by then): Bank Shots, Spot Up
     function shotPerks(shooter) {
-        return { bank: PU.power(shooter, 'bank'), asMoney: PU.has(shooter, 'spotup') };
+        return { bank: PU.power(shooter, 'bank'), asMoney: PU.has(shooter, 'spotup') || PU.has(shooter, 'spotlock') };
     }
 
     // Throw from the shooter's current spot. A new ball is ready right away,
     // so several balls can be in the air at once.
-    function throwBall(shooter, power, aimX, aimY, wobble) {
+    // inGreen (optional): true if it was released in the green zone (Green Means Points)
+    function throwBall(shooter, power, aimX, aimY, wobble, inGreen) {
         if (PU.has(shooter, 'butter')) power *= 0.6;            // Butterfingers: the ball slips out weak
         const pos = spotPosition(shooter.spot, shooter);
         const vel = shotVelocity(shooter.spot, power, aimX, aimY, wobble);
         const points = SPOTS[shooter.spot - 1].points;
         const perks = shotPerks(shooter);
+        if (inGreen && PU.has(shooter, 'greenpts')) perks.greenPts = PU.power(shooter, 'greenpts');
+        if (shooter.comeback && PU.has(shooter, 'comeback')) perks.comeback = PU.power(shooter, 'comeback');
+        shooter.comeback = false;
         const ball = launchBall(shooter, pos, vel, points, false, perks);
         ball.spot = shooter.spot;
         shooter.attempts++;
@@ -811,6 +821,7 @@ const Game = (function () {
         // effects that last "for the next N shots" lose one shot
         PU.countDown(shooter, 'shots');
         if (PU.has(shooter, 'shift')) rollGreenShift(shooter);     // Green Shift moves the window again
+        if (PU.has(shooter, 'tricky')) rollFakes(shooter);          // Tricky: new fake windows
         if (shooter === player) {
             const hs = Math.hypot(vel[0], vel[2]) || 1;
             state.shotDir = [vel[0] / hs, 0, vel[2] / hs];
@@ -844,7 +855,14 @@ const Game = (function () {
         // Nothing here is random: the same power and aim give the same throw.
         // (Butterfingers: no green this shot, it slips out weak)
         const zone = PU.has(shooter, 'butter') ? null : greenZone(shooter, aimX, aimY);
-        if (zone && power >= zone.lo && power <= zone.hi) {
+        let inGreen = !!zone && power >= zone.lo && power <= zone.hi;
+        // White Window: a release in a white band next to the green goes in half the time
+        if (zone && !inGreen && PU.has(shooter, 'white') && power >= zone.lo - WHITE_WIDTH && power <= zone.hi + WHITE_WIDTH &&
+            Math.random() < PU.power(shooter, 'white')) {
+            power = Math.max(zone.lo, Math.min(zone.hi, power));
+            inGreen = true;
+        }
+        if (inGreen) {
             // use the same rounded aim the zone was worked out for
             aimX = Math.round(aimX * 50) / 50;
             aimY = Math.round(aimY * 50) / 50;
@@ -855,8 +873,60 @@ const Game = (function () {
                 power = realZone.lo + (power - zone.lo) / Math.max(0.01, zone.hi - zone.lo) * (realZone.hi - realZone.lo);
             }
             power = surePower(shooter, power, aimX, aimY, realZone);
+        } else if (PU.has(shooter, 'tricky')) {
+            power = missPower(shooter, power, aimX, aimY, zone);     // Tricky: outside the real window is a miss
         }
-        throwBall(shooter, power, aimX, aimY, 0);
+        throwBall(shooter, power, aimX, aimY, 0, inGreen);
+    }
+
+    // Tricky: a release outside the real green window must miss. If this throw
+    // would still go in, push the power further away from the window until it doesn't.
+    function missPower(shooter, power, aimX, aimY, zone) {
+        const pos = spotPosition(shooter.spot, shooter);
+        const scores = (p) => Physics.wouldScore(shooter.hoop, pos, shotVelocity(shooter.spot, p, aimX, aimY, 0), { wind: windFor(shooter) });
+        const away = zone && power < (zone.lo + zone.hi) / 2 ? -1 : 1;
+        for (let off = 0; off <= 30; off += 2) if (!scores(power + away * off)) return power + away * off;
+        return power;
+    }
+
+    // ---------- Extra marks on the power meter ----------
+    const WHITE_WIDTH = 6;              // White Window: power points of white on each side of the green
+    // Tricky: shooter.fakes = [a, b, gap], rolled when it lands and after every
+    // shot. The two fake windows are the real window's size, a step of (size +
+    // gap) away from it, so they never overlap it or each other.
+    function rollFakes(shooter) {
+        shooter.fakes = [Math.random(), Math.random(), randomBetween(3, 10)];
+    }
+    function fakeWindows(shooter, zone) {
+        if (!zone || !PU.has(shooter, 'tricky') || !shooter.fakes || shooter.fakes.length < 3) return [];
+        const width = zone.hi - zone.lo, step = width + shooter.fakes[2];
+        const places = [];
+        for (let k = -4; k <= 4; k++) {
+            const lo = zone.lo + k * step;
+            if (k !== 0 && lo >= 0 && lo + width <= 100) places.push(lo);
+        }
+        const out = [];
+        for (let i = 0; i < 2 && places.length; i++) {
+            const lo = places.splice(Math.floor(shooter.fakes[i] * places.length), 1)[0];
+            out.push({ lo: lo, hi: lo + width });
+        }
+        return out;
+    }
+    // What the meter shows besides the green zone: [{ lo, hi, kind }], kind
+    // 'fake' (Tricky, drawn just like the green) or 'white' (White Window). ui.js draws them.
+    function meterBands(shooter, zone) {
+        if (!zone) return [];
+        const bands = fakeWindows(shooter, zone).map((z) => ({ lo: z.lo, hi: z.hi, kind: 'fake' }));
+        if (PU.has(shooter, 'white')) {
+            bands.push({ lo: Math.max(0, zone.lo - WHITE_WIDTH), hi: zone.lo, kind: 'white' });
+            bands.push({ lo: zone.hi, hi: Math.min(100, zone.hi + WHITE_WIDTH), kind: 'white' });
+        }
+        return bands;
+    }
+    // How a shooter's power meter behaves (input.js asks through main.js):
+    // frozen = Freeze Out (the bar does not move), autoRelease = Auto Release
+    function meterMods(shooter) {
+        return { frozen: PU.has(shooter, 'freezeout'), autoRelease: PU.has(shooter, 'autorelease') };
     }
 
     // ---------- The AI rival ----------
@@ -938,7 +1008,7 @@ const Game = (function () {
             const scores = Physics.wouldScore(rival.hoop, pos, shotVelocity(rival.spot, power, aimX, 0, 0), test);
             if (scores === wantMake) break;
         }
-        throwBall(rival, power, aimX, 0, 0);
+        throwBall(rival, power, aimX, 0, 0, wantMake);       // (a make counts as released in the green)
     }
 
     // ---------- Power-up picks ----------
@@ -1091,6 +1161,8 @@ const Game = (function () {
             else hud('showToast', 'No money spot this game', 'buff');
         } else if (card.id === 'offspot') {
             moveToSpot(target, farthestSpot(target.moneySpot || target.spot));
+        } else if (card.id === 'fullhouse') {
+            pullFans(target, 2);                // all the way to their side (the meter runs -1..1)
         }
     }
 
@@ -1102,6 +1174,8 @@ const Game = (function () {
             target.crowdFire = false;
         } else if (card.id === 'shift') {
             rollGreenShift(target);
+        } else if (card.id === 'tricky') {
+            rollFakes(target);
         }
     }
 
@@ -1119,7 +1193,7 @@ const Game = (function () {
         return best;
     }
 
-    const RIM_BIGGER = ['rim', 'wide'];         // cards that make your rim bigger by their power
+    const RIM_BIGGER = ['rim', 'bigrim'];         // cards that make your rim bigger by their power
     // Turn a shooter's active effects into changes to their hoop
     function updateHoop(shooter, dt) {
         const hoop = shooter.hoop;
@@ -1214,7 +1288,7 @@ const Game = (function () {
             s.spotStats = SPOTS.map(() => ({ made: 0, attempts: 0 }));
             s.score = 0; s.streak = 0; s.bestStreak = 0; s.made = 0; s.attempts = 0; s.combo = 0; s.bestCombo = 0; s.cardsUsed = [];
             s.balls = []; s.pending = []; s.effects = {}; s.queue = []; s.received = [];
-            s.hoopClock = 0; s.cooldown = 0; s.clockCut = 0; s.held = null;
+            s.hoopClock = 0; s.cooldown = 0; s.clockCut = 0; s.held = null; s.comeback = false; s.fakes = [];
             s.hoop.offset[0] = 0; s.hoop.slippery = false;
         }
         applyCourtRules();
@@ -1498,7 +1572,7 @@ const Game = (function () {
         start, shoot, shoot2, update, on,
         spotPosition, shotVelocity, makeWindow, tierFor, pointsFor, perfectAim, powerZone, aimZone, makeWindowFull, greenZone, zoneVisible, aimShake, lean, fanFavorite, heatTier, pullFans,
         throwBall, applyCard, choosePick, opponentOf, setCourt, forcePick, clearBalls, quit, pause, resume, tutorialMoneySpot, seededRandom,
-        timeLeftFor, clockRunning, canShoot, windFor, slipFor, stormFor, viewLooks, meterSpeed
+        timeLeftFor, clockRunning, canShoot, windFor, slipFor, stormFor, viewLooks, meterSpeed, meterBands, meterMods
     };
     return api;
 })();

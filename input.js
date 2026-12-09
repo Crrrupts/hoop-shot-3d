@@ -32,10 +32,21 @@ function advanceCharge(c, which, now) {
     c.at = now;
     return c.power;
 }
-const charge1 = { power: 0, start: 0, rate: 0, at: 0, stepped: false };
-const charge2 = { power: 0, start: 0, rate: 0, at: 0, stepped: false };
-function beginCharge(c, start, rate) {
+const charge1 = { power: 0, start: 0, rate: 0, at: 0, stepped: false, autoAt: 0 };
+const charge2 = { power: 0, start: 0, rate: 0, at: 0, stepped: false, autoAt: 0 };
+// which = 0 for you, 1 for Player 2
+function beginCharge(c, which, start, rate) {
     c.power = 0; c.start = start; c.at = start; c.rate = rate; c.stepped = false;
+    // Auto Release sabotage: the meter lets go by itself somewhere from 25% to 100%
+    c.autoAt = meterModsFor(which).autoRelease ? 25 + Math.random() * 75 : 0;
+}
+// Freeze Out and Auto Release (window.meterMods in main.js)
+function meterModsFor(which) {
+    return (typeof window.meterMods === 'function' && window.meterMods(which)) || {};
+}
+// What the meter bar shows while charging: nothing moves under Freeze Out
+function shownPower(which, p) {
+    return meterModsFor(which).frozen ? 0 : p;
 }
 let lastTime = 0;
 
@@ -82,7 +93,7 @@ document.addEventListener('keydown', (e) => {
         if (!e.repeat && playing) {
             charging = true;
             // game.js sets chargeSpeedScale for the Steady Hands and Fast Meter power-ups
-            beginCharge(charge1, e.timeStamp, getDifficultySettings().chargeSpeed * (window.chargeSpeedScale || 1));
+            beginCharge(charge1, 0, e.timeStamp, getDifficultySettings().chargeSpeed * (window.chargeSpeedScale || 1));
         }
     }
 
@@ -102,14 +113,17 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('keyup', (e) => {
     if (e.code === 'Space') {
         if (!charging) return;          // Space was not charging a shot
-        charging = false;
-        power = advanceCharge(charge1, 0, e.timeStamp);     // exactly how long it was held
-        // Hand the shot to the game code (game.js)
-        if (typeof window.onShoot === 'function') window.onShoot(power, aimX, aimY);
-        power = 0;
-        updatePowerMeter(power);
+        release1(advanceCharge(charge1, 0, e.timeStamp));      // exactly how long it was held
     }
 });
+// Let go of the shot (Space released, or Auto Release)
+function release1(p) {
+    charging = false;
+    // Hand the shot to the game code (game.js)
+    if (typeof window.onShoot === 'function') window.onShoot(p, aimX, aimY);
+    power = 0;
+    updatePowerMeter(power);
+}
 
 // ---------- Spots ----------
 function changeSpot(direction) {
@@ -300,7 +314,8 @@ function inputLoop(time) {
 
     if (charging) {
         power = advanceCharge(charge1, 0, performance.now());
-        updatePowerMeter(power);
+        if (charge1.autoAt && power >= charge1.autoAt) release1(power);      // Auto Release
+        else updatePowerMeter(shownPower(0, power));
     }
     requestAnimationFrame(inputLoop);
 }
@@ -326,7 +341,7 @@ document.addEventListener('keydown', (e) => {
     if (e.code in held2) held2[e.code] = true;
     if (e.code === 'Enter' && !e.repeat) {
         charging2 = true;
-        beginCharge(charge2, e.timeStamp, getDifficultySettings().chargeSpeed * (window.chargeSpeedScale2 || 1));
+        beginCharge(charge2, 1, e.timeStamp, getDifficultySettings().chargeSpeed * (window.chargeSpeedScale2 || 1));
     }
 });
 
@@ -334,13 +349,15 @@ document.addEventListener('keyup', (e) => {
     if (e.code in held2) held2[e.code] = false;
     if (e.code === 'Enter') {
         if (!charging2) return;
-        charging2 = false;
-        power2 = advanceCharge(charge2, 1, e.timeStamp);
-        if (typeof window.onShoot2 === 'function') window.onShoot2(power2, aim2X, aim2Y);
-        power2 = 0;
-        updatePowerMeter2(power2);
+        release2(advanceCharge(charge2, 1, e.timeStamp));
     }
 });
+function release2(p) {
+    charging2 = false;
+    if (typeof window.onShoot2 === 'function') window.onShoot2(p, aim2X, aim2Y);
+    power2 = 0;
+    updatePowerMeter2(power2);
+}
 
 
 let lastTime2 = 0;
@@ -354,7 +371,8 @@ function inputLoop2(time) {
         keepCrosshairInView(1);
         if (charging2) {
             power2 = advanceCharge(charge2, 1, performance.now());
-            updatePowerMeter2(power2);
+            if (charge2.autoAt && power2 >= charge2.autoAt) release2(power2);      // Auto Release
+            else updatePowerMeter2(shownPower(1, power2));
         }
     }
     requestAnimationFrame(inputLoop2);

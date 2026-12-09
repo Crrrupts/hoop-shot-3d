@@ -159,6 +159,24 @@ function setSweetZone(zone, which) {
     green.style.height = Math.max(2, zone.hi - zone.lo) + '%';
 }
 
+// White Window's white bands and Tricky's fake green windows (Game.meterBands).
+// bands = [{ lo, hi, kind }] in percent; which = 0 your meter, 1 Player 2's.
+function setMeterBands(bands, which) {
+    const meter = document.getElementById(which ? 'power-bar-bg-2' : 'power-bar-bg');
+    meter.querySelectorAll('.meter-band').forEach((el) => el.remove());
+    for (const band of bands) {
+        const el = document.createElement('div');
+        el.className = 'meter-band ' + band.kind;
+        el.style.bottom = band.lo + '%';
+        el.style.height = Math.max(1, band.hi - band.lo) + '%';
+        meter.appendChild(el);
+    }
+}
+// Freeze Out: the meter looks iced over (input.js keeps its bar still)
+function setMeterFrozen(which, frozen) {
+    document.getElementById(which ? 'power-bar-bg-2' : 'power-bar-bg').classList.toggle('frozen', !!frozen);
+}
+
 // ---------- Screen sabotages over one player's view ----------
 // #view-fx-0 covers your view (the left half in two-player), #view-fx-1
 // Player 2's right half. looks = CSS class names from the cards (card.look
