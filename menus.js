@@ -481,7 +481,7 @@ const Menus = (function () {
     const TUTORIAL_STEPS = [
         { text: 'Move the crosshair onto the golden dot at the rim. Hold Space to fill the power meter and let go while it is in the green zone: green always goes in. Make one shot.',
           done: (t) => made() >= 1 },
-        { text: 'The green zone moves and changes size as you aim: it shows the power that scores from where your crosshair is. Off the dot it shrinks or disappears. The crosshair jumps after every shot, so aim again each time. Make 2 more.',
+        { text: 'The green zone moves and changes size as you aim: it shows the power that scores from where your crosshair is. Off the dot it shrinks or disappears. The crosshair stays put after a shot, so you can keep shooting. Make 2 more.',
           begin: (t) => { t.from = made(); },
           done: (t) => made() >= t.from + 2 },
         { text: 'You take 5 shots from each spot, then move to the next one (the corners are worth 3). The count is under the clock. Finish your shots here. Press C to try the other cameras.',

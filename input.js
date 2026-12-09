@@ -194,7 +194,7 @@ function restartGame() {
 // ---------- Aiming with a crosshair ----------
 // Each player has a crosshair on the screen (canvas pixels). Putting it on
 // the rim is perfect aim; main.js turns its position into aimX / aimY.
-// After every shot it jumps to a random place, so you have to aim again.
+// It stays where you put it after a shot.
 // Player 1 moves it with the mouse, Player 2 with the arrow keys.
 const crosshairs = [{ x: 400, y: 300 }, { x: 600, y: 300 }];
 

@@ -1,6 +1,9 @@
 # Hoop Shot 3D
 
 A 3D basketball shooting game built in WebGL for CMPSC 457.
+
+**Play it online: https://crrrupts.github.io/hoop-shot-3d/** (GitHub Pages, built from `main`; every push to `main` updates it).
+
 Aim with the mouse, hold Space to charge, release to shoot. Race an AI rival who shoots at their own hoop: most points in 2 minutes wins.
 
 ## Team
@@ -16,12 +19,12 @@ Plain WebGL with our own GLSL shaders and MV.js (no 3D engine).
 `Common/MV.js` and `Common/initShaders.js` are the class libraries by Edward Angel.
 
 ## Run
-Open index.html with a local web server (e.g. VS Code Live Server).
+Play online at https://crrrupts.github.io/hoop-shot-3d/, or open index.html with a local web server (e.g. VS Code Live Server).
 
 ## Controls
 The game fills the browser window and keeps its 4:3 shape; the Fullscreen button under the game makes it fill the screen.
 
-Mouse: move the crosshair (on the rim = perfect aim; it jumps to a new place after every shot; the game keeps the mouse inside itself while you play, press Esc to free it, click the game to lock it again) | hold Space: charge power, release to shoot | C: change camera | R: restart | slider: difficulty. A / D change spot in the Sandbox only; in a match the game moves you. The Orbit camera swings in front of the hoop from corner to corner (never behind it); drag the mouse to turn it. On a power-up pick: click a card, or Left arrow / 1 for the left card and Right arrow / 2 for the right card.
+Mouse: move the crosshair (on the rim = perfect aim; it stays put after a shot; the game keeps the mouse inside itself while you play, press Esc to free it, click the game to lock it again) | hold Space: charge power, release to shoot | C: change camera | R: restart | slider: difficulty. A / D change spot in the Sandbox only; in a match the game moves you. The Orbit camera swings in front of the hoop from corner to corner (never behind it); drag the mouse to turn it. On a power-up pick: click a card, or Left arrow / 1 for the left card and Right arrow / 2 for the right card.
 
 ## Modes
 - **Campaign** (main mode): 7 stages, one per court, easiest to hardest. Each is a race against that court's boss, who has a twist (listed on the campaign screen). A win earns 1–3 stars (win, win by 10+, win without picking a sabotage), gold and a chest, and unlocks the next stage. The first stage starts with an 8-step tutorial (aiming and the power bar, the moving green zone, 5 shots per spot, the money spot, rapid fire and streaks, the fan meter, the 5-second pick and the skip bonus), then a normal 2-minute race against Coach. The race is scripted to stay within 10 points so it always goes to overtime, where you are offered a mythic card and Coach stops scoring, so you win.

@@ -56,18 +56,8 @@
         showAimDot(index, playing && help ? target : null);
     }
 
-    // After a shot the crosshair jumps somewhere else in the middle of the
-    // view (not near the edges, and not right on the target), so you have to aim again
-    function resetCrosshair(shooter, index) {
-        const r = viewRect(index), target = aimTarget(shooter, index);
-        for (let tries = 0; tries < 20; tries++) {
-            moveCrosshair(index, r.x + r.width * (0.25 + Math.random() * 0.5), r.y + r.height * (0.22 + Math.random() * 0.45));
-            if (Math.hypot(crosshairs[index].x - target.x, crosshairs[index].y - target.y) > 90) break;
-        }
-    }
+    // (The crosshair stays where you left it after a shot, so you can keep shooting fast.)
     Game.on(function (name, data) {
-        if (name === 'shoot' && data.shooter === Game.player) resetCrosshair(Game.player, 0);
-        if (name === 'shoot' && data.shooter === Game.rival && Game.state.twoPlayer) resetCrosshair(Game.rival, 1);
         if (name === 'start') {
             // start each match with the crosshairs in the middle of each view
             for (const i of [0, 1]) { const r = viewRect(i); moveCrosshair(i, r.x + r.width / 2, r.height * 0.6); }
