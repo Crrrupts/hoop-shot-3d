@@ -149,6 +149,9 @@ Units are meters, y is up, the rim is above x = 0, z = 0 and the shooter is on +
 
 **Art hookup (Bom):** each function in `textures.js` returns one image (ball, court floor, backboard, wall, sky, crowd fan). Replace the drawing with your own image of the same layout. Court colors are in `courts.js`.
 
+## Credits
+- Menu music: "Hella Bumps" by The Cynic Project / pixelsphere.org, CC0, from OpenGameArt (https://opengameart.org/content/hella-bumps-menu-music). In `sounds/music-menu.mp3`.
+
 ## Tests
 ```
 node tests/physics.test.js

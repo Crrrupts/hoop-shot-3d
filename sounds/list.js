@@ -14,6 +14,6 @@ window.SOUND_FILES = [
 // Background music: two tracks that loop. Put each file in this folder and
 // write its name here ('' = no music there). The game fades between them.
 window.MUSIC_FILES = {
-    menu: '',           // e.g. 'music-menu.mp3': the menus and the result screen
+    menu: 'music-menu.mp3',     // the menus and the result screen: "Hella Bumps" by The Cynic Project (CC0, credit in the README)
     game: ''            // e.g. 'music-game.mp3': during a match (played quieter, under the sound effects)
 };
