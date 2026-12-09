@@ -75,7 +75,22 @@ const Net = (function () {
     // integrity hash makes the browser refuse a changed file).
     const PEERJS_URL = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';
     const PEERJS_HASH = 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu';
-    const CONNECT_SECONDS = 15;         // give up reaching the server or the host after this long
+    const CONNECT_SECONDS = 20;         // give up reaching the server or the host after this long
+
+    // ---------- How the two computers find a path to each other ----------
+    // STUN servers tell each computer its address as the internet sees it, so
+    // the two can try to connect directly. When a network keeps devices apart
+    // (common on school, work and guest Wi-Fi, and on some home routers) no
+    // direct line is possible, and a relay (TURN) server has to pass the
+    // messages along. PeerJS's own free relay no longer exists, so a relay is
+    // added here: { urls: ['turn:...'], username: '...', credential: '...' }.
+    // Its login is public in this file, so use one made only for this game.
+    const RELAYS = [];
+    const ICE_SERVERS = [
+        { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+        { urls: 'stun:stun.cloudflare.com:3478' }
+    ].concat(RELAYS);
+    const PEER_OPTIONS = { config: { iceServers: ICE_SERVERS } };
     const PING_EVERY = 2000;            // ms
     const LOST_AFTER = 9000;            // ms with nothing heard: the connection is lost
 
@@ -118,6 +133,7 @@ const Net = (function () {
         clearInterval(pingTimer); clearTimeout(giveUpTimer);
         pingTimer = giveUpTimer = null;
         if (conn) { try { conn.close(); } catch (e) { /* already closed */ } }
+        path.state = ''; path.found = {};
         if (peer) { try { peer.destroy(); } catch (e) { /* already gone */ } }
         conn = peer = null;
         helloDone = false;
@@ -130,9 +146,11 @@ const Net = (function () {
         setTimeout(() => stop(), 50);       // a moment for the goodbye to go out
     }
 
-    function giveUpIn(seconds, message) {
+    // Give up after a while. With a fallback (and no message) the reason is
+    // worked out then: a direct line that never opened, or the fallback.
+    function giveUpIn(seconds, message, fallback) {
         clearTimeout(giveUpTimer);
-        giveUpTimer = setTimeout(() => stop(message), seconds * 1000);
+        giveUpTimer = setTimeout(() => stop(message || stillConnecting(fallback)), seconds * 1000);
     }
 
     // The PeerJS errors, in words a player can act on
@@ -145,9 +163,48 @@ const Net = (function () {
         return 'The connection failed' + (type ? ` (${type})` : '') + '. Try again.';
     }
 
+    // ---------- Watching the direct line being set up ----------
+    // path.state is the browser's ICE state (checking, connected, failed ...);
+    // path.found the kinds of address this computer offered: host (the local
+    // network), srflx (as the internet sees it, from STUN), relay (TURN).
+    // A failure is reported at once, in words, and logged to the console
+    // (F12) for whoever is fixing it.
+    const path = { state: '', found: {} };
+    function watchPath(c) {
+        const pc = c.peerConnection;
+        if (!pc) { setTimeout(() => { if (conn === c && c.peerConnection) watchPath(c); }, 100); return; }
+        pc.addEventListener('icecandidate', (e) => {
+            const m = e.candidate && / typ ([a-z]+)/.exec(e.candidate.candidate);
+            if (m) path.found[m[1]] = true;
+        });
+        pc.addEventListener('iceconnectionstatechange', () => {
+            if (conn !== c) return;
+            path.state = pc.iceConnectionState;
+            console.info('[online] connection:', path.state, '| this computer offered:', Object.keys(path.found).join(', ') || 'nothing yet');
+            if (path.state === 'failed' && !helloDone) stop(pathFailed());
+        });
+    }
+    function pathFailed() {
+        const offered = Object.keys(path.found).join(', ') || 'none';
+        const relayNote = RELAYS.length ? (path.found.relay ? '' : ' The relay server could not be reached either.')
+            : ' This game has no relay server set up yet to pass messages along when that happens.';
+        return 'Your two computers found each other but could not open a direct line. The network is probably keeping ' +
+            'devices apart (common on school, work and guest Wi-Fi, and some home routers). Try both computers on a ' +
+            `phone hotspot or another Wi-Fi.${relayNote} (Details: ${path.state || 'no answer'}; offered ${offered}.)`;
+    }
+    // Giving up while the line was still being set up. The PeerJS server had
+    // already put the two in touch (a wrong code fails at once with
+    // 'peer-unavailable'), so the direct line is what failed.
+    function stillConnecting(fallback) {
+        if (!conn) return fallback;
+        if (!path.state && conn.peerConnection) path.state = conn.peerConnection.iceConnectionState;
+        return pathFailed();
+    }
+
     // Set up the line to the other player (both sides)
     function useConnection(c) {
         conn = c;
+        watchPath(c);
         c.on('open', () => {
             send({ t: 'hello', name: state.me, protocol: PROTOCOL });
             lastHeard = performance.now();
@@ -190,7 +247,7 @@ const Net = (function () {
     }
     function openRoom(tries) {
         state.code = makeCode();
-        const p = new Peer(peerId(state.code));
+        const p = new Peer(peerId(state.code), PEER_OPTIONS);
         peer = p;
         giveUpIn(CONNECT_SECONDS, explain({ type: 'network' }));
         p.on('open', () => { clearTimeout(giveUpTimer); setStatus('waiting'); });
@@ -200,7 +257,7 @@ const Net = (function () {
                 return;
             }
             useConnection(c);
-            giveUpIn(CONNECT_SECONDS, 'Your friend could not finish connecting. Try again.');
+            giveUpIn(CONNECT_SECONDS, null, 'Your friend could not finish connecting. Try again.');
         });
         p.on('error', (err) => {
             if (peer !== p) return;
@@ -221,14 +278,14 @@ const Net = (function () {
         setStatus('joining');
         try { await loadPeerJS(); } catch (e) { stop("Can't load the online play library. Check the internet connection."); return; }
         if (state.role !== 'guest') return;
-        const p = new Peer();
+        const p = new Peer(PEER_OPTIONS);
         peer = p;
         giveUpIn(CONNECT_SECONDS, explain({ type: 'network' }));
         p.on('open', () => {
             const c = p.connect(peerId(code), { reliable: true });
             c.on('data', (data) => { const m = checkMessage(data); if (m && m.t === 'full') stop('That game already has two players.'); });
             useConnection(c);
-            giveUpIn(CONNECT_SECONDS, `Could not reach the game ${code}. Check the code, and that your friend still has the game open.`);
+            giveUpIn(CONNECT_SECONDS, null, `Could not reach the game ${code}. Check the code, and that your friend still has the game open.`);
         });
         p.on('error', (err) => { if (peer === p) stop(explain(err)); });
     }
