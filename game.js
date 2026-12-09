@@ -24,6 +24,7 @@ const Game = (function () {
         pickGapMax: 30,
         earlyPickMakes: 2,          // ...but the first one comes early, at your 2nd make
         pickChooseTime: 15,         // seconds to choose; after that you get no card (but better odds next time)
+        modifierRevealTime: 2,      // ...plus this much at the pick that reveals the match modifier (time to read it)
         courtGap: 15,               // the rival's hoop stands this far to the right (meters)
         shotCooldown: 0.15,         // shortest time between two of your shots
         maxBalls: 12,               // most balls one shooter can have in the air
@@ -1121,7 +1122,8 @@ const Game = (function () {
         const extra = hasMod('double');
         state.pick = Object.assign(dealCards(pickRow(player), random, extra), {
             random: random,             // the rival's card at this pick comes from the same stream
-            timeLeft: SETTINGS.pickChooseTime,
+            timeLeft: SETTINGS.pickChooseTime + (reveal ? SETTINGS.modifierRevealTime : 0),
+            totalTime: SETTINGS.pickChooseTime + (reveal ? SETTINGS.modifierRevealTime : 0),
             need: extra ? 2 : 1,        // how many cards each player takes (2 with the Double modifier)
             reroll: hasMod('chance'),   // Take a Chance: each card can be rerolled once
             chosen: { player: [], rival: [] },              // the slots each player has taken
@@ -1630,7 +1632,7 @@ const Game = (function () {
         if (state.mode === 'picking') {
             // everything is paused; only the choose timer runs
             state.pick.timeLeft -= dt;
-            hud('updatePickTimer', Math.max(0, state.pick.timeLeft / SETTINGS.pickChooseTime));
+            hud('updatePickTimer', Math.max(0, state.pick.timeLeft / state.pick.totalTime));
             if (state.pick.timeLeft <= 0) {
                 // time is up: anyone who has not chosen skips this pick
                 // (the tutorial's overtime mythic is given to you anyway)

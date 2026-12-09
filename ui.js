@@ -278,7 +278,12 @@ function spinReel(el, card, landAt, onLand) {
 function pickSlots(cards) {
     return cards.buff2 !== undefined ? ['buff', 'sabotage', 'buff2', 'sabotage2'] : ['buff', 'sabotage'];
 }
-const SLOT_LAND = { buff: 1.0, sabotage: 1.5, buff2: 1.25, sabotage2: 1.75 };     // seconds until each card lands
+// Seconds until each card lands. At the pick that reveals the match modifier,
+// the left card lands, then the modifier, then the right card, so there is
+// time to read the modifier before choosing.
+const SLOT_LAND = { buff: 1.0, sabotage: 1.5, buff2: 1.25, sabotage2: 1.75 };
+const REVEAL_LAND = { buff: 1.0, buff2: 1.25, sabotage: 3.0, sabotage2: 3.25 };
+function landTime(pick, slot) { return (pick.modifier ? REVEAL_LAND : SLOT_LAND)[slot]; }
 
 function showPick(pick, choose) {
     stopReels();
@@ -286,6 +291,8 @@ function showPick(pick, choose) {
     pickOverlay.style.display = 'flex';
     const slots = pickSlots(pick), four = slots.length === 4;
     document.getElementById('pick-cards').classList.toggle('four', four);
+    document.getElementById('pick-cards').classList.toggle('reveal', !!pick.modifier);
+    if (pick.modifier) placeModifierReel(document.getElementById('pick-cards'), pickCards.sabotage);
     document.getElementById('pick-title').textContent = four ? 'Power-up! Pick two' : 'Power-up! Pick one';
     for (const slot of ['buff2', 'sabotage2']) pickCards[slot].style.display = four ? '' : 'none';
     slots.forEach((slot, i) => {
@@ -293,7 +300,7 @@ function showPick(pick, choose) {
         el.classList.remove('chosen', 'not-chosen', 'lost');
         el.querySelector('.pick-key').textContent = (four ? 'Press ' + (i + 1) : i ? 'Right arrow or 2' : 'Left arrow or 1') +
             (pick.reroll ? ' | Shift+' + (i + 1) + ': reroll' : '');
-        spinReel(el, pick[slot], SLOT_LAND[slot]);
+        spinReel(el, pick[slot], landTime(pick, slot));
     });
     // Take a Chance: a reroll button under each card
     const rerolls = document.getElementById('pick-rerolls');
@@ -311,6 +318,12 @@ function showPick(pick, choose) {
 
 function hidePick() {
     stopReels();
+    // the modifier reveal goes back to its place and its line stays on screen
+    if (modifierReel.parentElement !== modifierHome) {
+        modifierHome.insertBefore(modifierReel, modifierChip);
+        modifierReel.style.display = 'none';
+        if (Game.state.modifier) showModifier(Game.state.modifier);
+    }
     pickOverlay.style.display = 'none';
     pickChoose = null;
     pick2Overlay.style.display = 'none';
@@ -368,13 +381,15 @@ function showPick2(pick, choose) {
     pick2Choose = choose;
     pick2Overlay.style.display = 'flex';
     const slots = pickSlots(pick), four = slots.length === 4;
+    document.getElementById('pick2-sides').classList.toggle('reveal', !!pick.modifier);
+    if (pick.modifier) placeModifierReel(document.getElementById('pick2-sides'), document.getElementById('pick2-rival'));
     const keys1 = ['1', '2', '3', '4'], keys2 = ['Left', 'Right', 'Up', 'Down'];
     const sets = [[document.querySelector('#pick2-player .pick2-cards'), pick, keys1],
         [document.querySelector('#pick2-rival .pick2-cards'), pick.p2, keys2]];
     for (const [box, cards, keys] of sets) {
         box.classList.toggle('four', four);
         box.innerHTML = slots.map((slot, i) => smallCard(cards[slot], slot, (four ? '' : 'Press ') + keys[i])).join('');
-        slots.forEach((slot, i) => spinReel(box.children[i], cards[slot], SLOT_LAND[slot]));
+        slots.forEach((slot, i) => spinReel(box.children[i], cards[slot], landTime(pick, slot)));
     }
     const how = four ? 'pick two' : 'pick one';
     document.querySelector('#pick2-overlay h2').textContent = 'Power-up! Each player ' + how +
@@ -566,7 +581,12 @@ function updateRace(left, right, leftName, rightName) {
 // It keeps spinning even if a card is picked first. There is nothing to choose.
 const modifierReel = document.getElementById('modifier-reel');
 const modifierChip = document.getElementById('modifier-chip');
-const MODIFIER_LAND = 2.2;              // seconds: after both cards have landed
+const MODIFIER_LAND = 2.4;              // seconds: after the left card and before the right one (REVEAL_LAND)
+const modifierHome = modifierReel.parentElement;     // where it lives outside a pick
+// Put the reveal between the cards of the pick screen (hidePick puts it back)
+function placeModifierReel(parent, before) {
+    parent.insertBefore(modifierReel, before);
+}
 let modifierTimers = [];
 function showModifierReel(modifier) {
     modifierTimers.forEach(clearTimeout);
@@ -574,7 +594,7 @@ function showModifierReel(modifier) {
     const name = document.getElementById('modifier-reel-name');
     const text = document.getElementById('modifier-reel-text');
     modifierReel.className = 'spinning';
-    modifierReel.style.display = 'block';
+    modifierReel.style.display = 'flex';
     text.textContent = '';
     // flick through '???' and the modifier names, slowing down, like the cards
     const names = Modifiers.LIST.map((m) => m.name).concat(['???']);
@@ -593,11 +613,7 @@ function showModifierReel(modifier) {
         playSound('fanfare', { rarity: 'epic' });
         flashScreen('purple');
     }, MODIFIER_LAND * 1000));
-    // after a few seconds the big reel goes and the small line stays
-    modifierTimers.push(setTimeout(() => {
-        modifierReel.style.display = 'none';
-        showModifier(modifier);
-    }, (MODIFIER_LAND + 3.5) * 1000));
+    // it stays for the rest of the pick; then hidePick leaves the small line on screen
 }
 // The line at the bottom of the screen (null hides it, e.g. at a new match)
 function showModifier(modifier) {

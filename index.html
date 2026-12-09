@@ -173,20 +173,43 @@
     </div>
     <!-- Menus: one overlay, one screen shown at a time (menus.js) -->
     <div id="menu-overlay">
+        <!-- The home screen is a half court seen from above (like a playbook).
+             Campaign sits in the paint, the other modes on the 5 shooting spots
+             around the arc (Quick Match on spot 3, the top of the key), the
+             title is the center-court logo, and Cards / Player / Leaderboards
+             sit on the sideline like a bench. -->
         <div class="screen" id="screen-main">
-            <h1>Hoop Shot 3D</h1>
-            <p>Race a rival at your own hoops: most points in 2 minutes wins</p>
-            <p class="small">Mouse: put the crosshair on the rim | Hold Space: power | C: camera | R: restart</p>
-            <button id="btn-campaign" class="big">Campaign</button>
-            <button id="btn-quick">Quick Match</button>
-            <button id="btn-daily">Daily Challenge</button>
-            <button id="btn-code">Enter a challenge code</button>
-            <button id="btn-versus">2 Players</button>
-            <button id="btn-sandbox">Sandbox</button>
-            <button id="btn-cards">Cards</button>
-            <button id="btn-player">Player</button>
-            <button id="btn-boards">Leaderboards</button>
-            <p class="gold-line">Gold: <span class="gold-amount">0</span></p>
+            <svg class="court" viewBox="0 0 800 600" aria-hidden="true">
+                <rect class="lane" x="310" y="16" width="180" height="224"/>
+                <path class="center" d="M260 600 A140 140 0 0 1 540 600 Z"/>
+                <path class="line" pathLength="100" d="M16 16 H784 M16 16 V600 M784 16 V600"/>
+                <path class="line" pathLength="100" d="M310 16 V240 H490 V16"/>
+                <path class="line" pathLength="100" d="M340 240 A60 60 0 0 0 460 240"/>
+                <path class="line dashed" d="M340 240 A60 60 0 0 1 460 240"/>
+                <path class="line" pathLength="100" d="M82 16 V140 A330 330 0 0 0 718 140 V16"/>
+                <path class="line" pathLength="100" d="M260 600 A140 140 0 0 1 540 600"/>
+                <path class="line thin" pathLength="100" d="M370 42 H430"/>
+                <circle class="rim" cx="400" cy="56" r="13"/>
+            </svg>
+            <p class="gold-line">Gold <span class="gold-amount">0</span></p>
+            <button id="btn-campaign" class="spot lane-spot"><b>Campaign</b><span>Beat each court's boss</span></button>
+            <button id="btn-sandbox" class="spot" style="left: 116px; top: 132px"><b>Sandbox</b><span>Shoot freely, any card</span></button>
+            <button id="btn-versus" class="spot" style="left: 172px; top: 290px"><b>2 Players</b><span>Split screen, 1 keyboard</span></button>
+            <button id="btn-quick" class="spot" style="left: 400px; top: 382px"><b>Quick Match</b><span>One race, your court</span></button>
+            <button id="btn-daily" class="spot" style="left: 628px; top: 290px"><b>Daily Challenge</b><span>Today's cards for all</span></button>
+            <button id="btn-code" class="spot" style="left: 684px; top: 132px"><b>Challenge code</b><span>Play a friend's game</span></button>
+            <div class="logo">
+                <h1>Hoop Shot 3D</h1>
+                <p>Most points in 2 minutes wins</p>
+            </div>
+            <div class="bench left">
+                <button id="btn-cards">Cards</button>
+                <button id="btn-player">Player</button>
+            </div>
+            <div class="bench right">
+                <button id="btn-boards">Leaderboards</button>
+            </div>
+            <p class="controls">Mouse: aim at the rim | Hold Space: power | C: camera | R: restart</p>
         </div>
 
         <div class="screen" id="screen-quick">

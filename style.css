@@ -984,6 +984,8 @@ table.board td.empty { color: #888; text-align: center; font-style: italic; }
 
 /* ---------- Match modifier ---------- */
 #modifier-reel {
+    flex-direction: column;
+    justify-content: center;
     display: none;
     position: absolute;
     top: 52px;
@@ -1175,3 +1177,153 @@ body.replaying-small #rival-view-label { display: none; }
 #pick-rerolls button { padding: 6px 14px; font-size: 14px; cursor: pointer; }
 #pick-rerolls button:disabled { opacity: 0.35; cursor: default; }
 .pick-card.lost { filter: grayscale(1); opacity: 0.45; }
+
+/* The modifier reveal between the two card rolls (ui.js moves it into the pick screen) */
+#pick-cards.reveal { align-items: center; gap: 16px; }
+#pick-cards.reveal .pick-card { width: 210px; }
+#pick-cards #modifier-reel, #pick2-sides #modifier-reel {
+    position: static;
+    transform: none;
+    box-sizing: border-box;
+    width: 230px;
+    min-height: 190px;
+    gap: 10px;
+    padding: 14px;
+}
+#pick-cards #modifier-reel-name { font-size: 26px; line-height: 1.1; }
+#pick-cards #modifier-reel-text { font-size: 15px; line-height: 1.35; }
+#pick2-sides.reveal { gap: 10px; align-items: center; }
+#pick2-sides #modifier-reel { width: 140px; padding: 10px 8px; }
+#pick2-sides #modifier-reel-name { font-size: 18px; line-height: 1.1; }
+#pick2-sides #modifier-reel-text { font-size: 12px; line-height: 1.3; }
+/* Double + the reveal: buffs on the left, the modifier in the middle, sabotages on the right */
+#pick-cards.four.reveal { display: grid; grid-template-columns: auto auto auto; gap: 10px 16px; }
+#pick-cards.four.reveal .pick-card { width: 180px; height: 205px; }
+#pick-cards.four.reveal #pick-buff { grid-area: 1 / 1; }
+#pick-cards.four.reveal #pick-buff2 { grid-area: 2 / 1; }
+#pick-cards.four.reveal #pick-sabotage { grid-area: 1 / 3; }
+#pick-cards.four.reveal #pick-sabotage2 { grid-area: 2 / 3; }
+#pick-cards.four.reveal #modifier-reel { grid-area: 1 / 2 / 3 / 3; align-self: center; }
+
+/* ---------- Home screen: a half court seen from above ----------
+   Colors: arena night #101826, ball orange #EF7D2D, court line white,
+   hardwood #D9A066, scoreboard amber #FFC233 (gold), steel #8FA3BF.
+   Buttons sit on the court's own marks: the paint and the 5 shooting spots. */
+#screen-main {
+    position: relative;
+    width: 800px;
+    height: 600px;
+    max-height: none;
+    overflow: hidden;
+    display: none;
+    /* maple planks, dimmed so the white lines and text stand out */
+    background:
+        linear-gradient(rgba(16, 24, 38, 0.38), rgba(16, 24, 38, 0.58)),
+        repeating-linear-gradient(90deg, #d9a066 0 46px, #c98f57 46px 48px, #dfa970 48px 94px, #c58a50 94px 96px);
+}
+#screen-main .court { position: absolute; inset: 0; width: 800px; height: 600px; }
+#screen-main .court .line {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 4;
+    stroke-opacity: 0.85;
+    stroke-dasharray: 100;          /* (each line has pathLength="100") */
+    stroke-dashoffset: 100;
+    animation: court-draw 0.9s ease-out forwards;      /* the one moment: the lines are painted in */
+}
+#screen-main .court .line.thin { stroke-width: 5; stroke-opacity: 1; }
+#screen-main .court .line.dashed { stroke-dasharray: 10 10; stroke-dashoffset: 0; animation: none; stroke-opacity: 0.5; }
+#screen-main .court .lane, #screen-main .court .center { fill: rgba(16, 24, 38, 0.45); }
+#screen-main .court .rim { fill: none; stroke: #ef7d2d; stroke-width: 4; }
+@keyframes court-draw { to { stroke-dashoffset: 0; } }
+
+/* the shooting-spot buttons, centered on their spot */
+#screen-main button.spot {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    width: 172px;
+    padding: 7px 8px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    color: #fff;
+    background: rgba(16, 24, 38, 0.92);
+    border: 3px solid #fff;
+    border-radius: 30px;
+    font-family: system-ui, 'Segoe UI', sans-serif;
+    cursor: pointer;
+    box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+}
+#screen-main button.spot b { font-size: 17px; }
+#screen-main button.spot span { font-size: 12px; color: #c9d4e3; line-height: 1.25; }
+#screen-main button.spot:hover { border-color: #ef7d2d; background: rgba(30, 40, 60, 0.95); }
+#screen-main button.spot:active { transform: translate(-50%, calc(-50% + 3px)); box-shadow: none; }
+/* Campaign: the paint, the main way to play */
+#screen-main button.lane-spot {
+    left: 400px;
+    top: 150px;
+    width: 176px;
+    padding: 14px 12px;
+    background: #ef7d2d;
+    border-color: #fff;
+    border-radius: 10px;
+    box-shadow: 0 5px 0 #a84a12;
+}
+#screen-main button.lane-spot b {
+    font-family: Impact, Haettenschweiler, 'Arial Narrow Bold', 'Franklin Gothic Bold', sans-serif;
+    font-weight: normal;
+    font-size: 34px;
+    letter-spacing: 1px;
+    line-height: 1;
+}
+#screen-main button.lane-spot span { color: #fff; font-size: 13px; }
+#screen-main button.lane-spot:hover { background: #ff8c3a; border-color: #fff; }
+
+/* the title, painted as the center-court logo */
+#screen-main .logo { position: absolute; left: 0; right: 0; top: 476px; text-align: center; pointer-events: none; }
+#screen-main .logo h1 {
+    margin: 0;
+    animation: none;
+    font-family: Impact, Haettenschweiler, 'Arial Narrow Bold', 'Franklin Gothic Bold', sans-serif;
+    font-weight: normal;
+    font-size: 54px;
+    letter-spacing: 2px;
+    line-height: 1;
+    color: #fff;
+    text-shadow: 3px 3px 0 #101826, -1px -1px 0 #101826, 1px -1px 0 #101826, -1px 1px 0 #101826;
+}
+#screen-main .logo p { margin-top: 4px; font-size: 15px; font-weight: bold; color: #fff; text-shadow: 0 1px 2px #101826; }
+#screen-main .controls { position: absolute; left: 0; right: 0; bottom: 8px; margin: 0; font-size: 12px; color: #c9d4e3; }
+
+/* the bench: your collection, quieter than the ways to play */
+#screen-main .bench { position: absolute; bottom: 38px; display: flex; gap: 8px; }
+#screen-main .bench.left { left: 36px; }
+#screen-main .bench.right { right: 36px; }
+#screen-main .bench button {
+    font-size: 15px;
+    font-weight: bold;
+    padding: 7px 16px;
+    color: #fff;
+    background: rgba(16, 24, 38, 0.85);
+    border: 2px solid #8fa3bf;
+    border-radius: 6px;
+    cursor: pointer;
+}
+#screen-main .bench button:hover { border-color: #fff; }
+/* gold: the status tag in the top-left corner */
+#screen-main .gold-line {
+    position: absolute;
+    left: 28px;
+    top: 26px;
+    margin: 0;
+    padding: 3px 12px;
+    color: #ffc233;
+    background: rgba(16, 24, 38, 0.9);
+    border: 2px solid #ffc233;
+    border-radius: 6px;
+    font-size: 15px;
+}
+#screen-main button:focus-visible { outline: 3px solid #ffc233; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+    #screen-main .court .line { animation: none; stroke-dashoffset: 0; }
+}
