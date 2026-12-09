@@ -56,8 +56,20 @@
         showAimDot(index, playing && help ? target : null);
     }
 
-    // (The crosshair stays where you left it after a shot, so you can keep shooting fast.)
+    // After a shot the crosshair jumps somewhere near the rim, so you have to
+    // aim again: 50-100 pixels from perfect aim, in any direction. Not in the
+    // 3-Point Contest (its crosshair sways instead), the sandbox (for testing
+    // a spot) or under Auto Aim (it puts the crosshair on the aim anyway).
+    const JUMP_NEAR = 50, JUMP_FAR = 100;
+    function jumpCrosshair(shooter, index) {
+        if (Game.state.contest || Game.state.options.mode === 'sandbox' || PowerUps.has(shooter, 'autoaim')) return;
+        const target = aimTarget(shooter, index);
+        const angle = Math.random() * Math.PI * 2, dist = JUMP_NEAR + Math.random() * (JUMP_FAR - JUMP_NEAR);
+        moveCrosshair(index, target.x + Math.cos(angle) * dist, target.y + Math.sin(angle) * dist);
+    }
     Game.on(function (name, data) {
+        if (name === 'shoot' && data.shooter === Game.player) jumpCrosshair(Game.player, 0);
+        if (name === 'shoot' && data.shooter === Game.rival && Game.state.twoPlayer) jumpCrosshair(Game.rival, 1);
         if (name === 'start') {
             // start each match with the crosshairs in the middle of each view
             for (const i of [0, 1]) { const r = viewRect(i); moveCrosshair(i, r.x + r.width / 2, r.height * 0.6); }

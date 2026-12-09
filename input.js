@@ -195,7 +195,7 @@ function restartGame() {
 // ---------- Aiming with a crosshair ----------
 // Each player has a crosshair on the screen (canvas pixels). Putting it on
 // the rim is perfect aim; main.js turns its position into aimX / aimY.
-// It stays where you put it after a shot.
+// After a shot it jumps to a new place near the rim (main.js), so you aim again.
 // Player 1 moves it with the mouse, Player 2 with the arrow keys.
 const crosshairs = [{ x: 400, y: 300 }, { x: 600, y: 300 }];
 
@@ -221,6 +221,9 @@ function moveCrosshair(index, x, y) {
         // remember how far the crosshair now is from the real mouse pointer
         drift.x = crosshairs[0].x - mouseSpot.x;
         drift.y = crosshairs[0].y - mouseSpot.y;
+        const far = Math.hypot(drift.x, drift.y);
+        if (far > MAX_DRIFT) { drift.x *= MAX_DRIFT / far; drift.y *= MAX_DRIFT / far; }
+        if (!pointerLocked()) { crosshairs[0].x = mouseSpot.x + drift.x; crosshairs[0].y = mouseSpot.y + drift.y; keepCrosshairInView(0); }
     }
 }
 
@@ -233,12 +236,14 @@ function moveCrosshair(index, x, y) {
 //
 // 2. No lock (the browser refused, or you pressed Esc). The crosshair sits at
 //    the mouse pointer plus a "drift". A jump after a shot sets the drift, and
-//    the drift then fades away in about a second, so the crosshair always
-//    comes back to the pointer and you can never get stuck.
+//    it stays until the next jump, so the crosshair does not slide back to the
+//    pointer by itself. It is kept to MAX_DRIFT pixels, so the pointer can
+//    always bring the crosshair anywhere in the view.
 const mouseSpot = { x: 400, y: 300 };       // where the real pointer is, in canvas pixels
 const drift = { x: 0, y: 0 };               // crosshair minus pointer (only used without the lock)
 let wantLock = false;                       // lock again at the next key or click (after a pick)
 let lockAskedAt = -1e9;                     // when the lock was last asked for (ms)
+const MAX_DRIFT = 180;                      // the most the crosshair can be from the pointer (no lock)
 const MAX_JUMP = 400;                       // a movement bigger than this (screen pixels) in one event is a glitch
 
 function pointerLocked() {
@@ -321,11 +326,9 @@ function inputLoop(time) {
     // Free the mouse whenever a match is not being played (menus, power-up picks, results)
     const playing = typeof Game !== 'undefined' && Game.state.mode === 'playing';
     if (!playing && pointerLocked()) { unlockPointer(); wantLock = true; }
-    // Without the lock, the crosshair drifts back to the real pointer
+    // Without the lock, the crosshair keeps its place by the real pointer
+    // (moving with the pointer even when the mouse is still, e.g. after a jump)
     if (!pointerLocked() && (drift.x || drift.y)) {
-        const keep = Math.exp(-Math.min(dt, 0.1) / 0.45);
-        drift.x *= keep; drift.y *= keep;
-        if (Math.abs(drift.x) < 0.5 && Math.abs(drift.y) < 0.5) { drift.x = 0; drift.y = 0; }
         crosshairs[0].x = mouseSpot.x + drift.x;
         crosshairs[0].y = mouseSpot.y + drift.y;
         mirrorIfReversed();
