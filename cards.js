@@ -67,7 +67,8 @@ const Cards = (function () {
             tutorialDone: false,
             moneySpot: 3,                                   // your money spot (1-5)
             shooter: { skin: 1, hair: 'short' },            // your player's look (see shooter.js)
-            sound: true                                     // sound on or off
+            sound: true,                                    // sound on or off
+            music: true                                     // background music on or off
         };
     }
     let save = freshSave();

@@ -32,8 +32,9 @@ difficultySlider.addEventListener('input', (e) => {
 
 // Scores count up instead of jumping. Each counter has the number on screen
 // and the real number it is climbing toward.
+let scoreName = null;       // the 3-Point Contest: whose turn it is, instead of YOU (updateRacks)
 const counters = {
-    you:   { shown: 0, target: 0, show: (n) => { scoreDisplay.textContent = `${twoPlayerHud ? 'P1' : 'YOU'} ${n}`; } },
+    you:   { shown: 0, target: 0, show: (n) => { scoreDisplay.textContent = `${scoreName || (twoPlayerHud ? 'P1' : 'YOU')} ${n}`; } },
     rival: { shown: 0, target: 0, show: () => {} }      // filled in by updateRivalScore
 };
 setInterval(() => {
@@ -71,27 +72,82 @@ function updateStreak(count, tierName, hint) {
     document.getElementById('glow').className = streakDisplay.className;
 }
 
-function updateTime(secondsLeft, overtime) {
+// note (optional): a short line after the clock, e.g. "YOU -15s" when the
+// Shot Clock cut your clock, or "REF: P1 ALONE" during the Ref card's extra seconds
+function updateTime(secondsLeft, overtime, note) {
     const minutes = Math.floor(secondsLeft / 60);
     const seconds = secondsLeft % 60;
-    timeDisplay.textContent = `${overtime ? 'OT' : 'TIME'} ${minutes}:${seconds.toString().padStart(2, '0')}`;
+    const extra = note ? ` | ${note}` : '';
+    timeDisplay.textContent = `${overtime ? 'OT' : 'TIME'} ${minutes}:${seconds.toString().padStart(2, '0')}${extra}`;
     // last 10 seconds: the timer turns red and pulses
     timeDisplay.className = secondsLeft <= 10 && secondsLeft > 0 ? 'urgent' : '';
     // two-player shows the clock in the middle
     const center = document.getElementById('time-center');
-    center.textContent = `${overtime ? 'OT ' : ''}${minutes}:${seconds.toString().padStart(2, '0')}`;
+    center.textContent = `${overtime ? 'OT ' : ''}${minutes}:${seconds.toString().padStart(2, '0')}${extra}`;
     center.className = timeDisplay.className;
 }
 
 // "Spot 2, shot 3 of 5". shot is 0 in the sandbox (free movement).
 // moneySpot is your money spot (0 = none); onMoney = you are standing on it.
-function updateSpot(current, total, shot, perSpot, moneySpot, onMoney) {
+// contest = true in the 3-Point Contest: "Rack 2, ball 3 of 5" (shot 0 = all balls shot),
+// and the money ball / money rack instead of the money spot.
+function updateSpot(current, total, shot, perSpot, moneySpot, onMoney, contest) {
     let text = shot ? `Spot ${current}, shot ${shot} of ${perSpot}` : `Spot ${current} of ${total}`;
-    // the money spot goes on its own line (style.css keeps the line break)
-    if (onMoney) text += '\nMONEY SPOT: makes x2';
-    else if (moneySpot) text += `\nMoney spot: ${moneySpot}`;
+    let money = onMoney;
+    if (contest) {
+        text = shot ? `Rack ${current}, ball ${shot} of ${perSpot}` : 'All balls shot';
+        if (!shot) money = false;
+        else if (onMoney) text += '\nMONEY RACK: every ball x2';
+        else if (shot === perSpot) { text += '\nMONEY BALL: x2'; money = true; }
+        else if (moneySpot) text += `\nMoney rack: ${moneySpot}`;
+    } else if (onMoney) {
+        // the money spot goes on its own line (style.css keeps the line break)
+        text += '\nMONEY SPOT: makes x2';
+    } else if (moneySpot) {
+        text += `\nMoney spot: ${moneySpot}`;
+    }
     spotDisplay.textContent = text;
-    spotDisplay.className = onMoney ? 'on-money' : '';
+    spotDisplay.className = money ? 'on-money' : '';
+}
+
+// The 3-Point Contest's racks, one row per shooter: 5 racks of 5 balls,
+// each still on the rack (hollow), in the air, made (green) or missed (grey).
+// A gold ring marks the balls worth 2: the last ball of each rack, and every
+// ball of that shooter's money rack. shooters = null hides it (not a contest).
+// spectating = true while the computer shoots the turn (the person watches;
+// the Skip button and "Watching ..." show, the crosshair and meter do not).
+const rackDisplay = document.getElementById('rack-display');
+function updateRacks(shooters, perRack, spectating) {
+    const layer = document.getElementById('ui-layer');
+    layer.classList.toggle('contest', !!shooters);
+    layer.classList.toggle('spectating', !!shooters && !!spectating);
+    scoreName = shooters ? shooters[0].name.toUpperCase() : null;
+    counters.you.show(counters.you.shown);
+    if (shooters && spectating) document.getElementById('contest-watching-name').textContent = 'Watching ' + shooters[0].name;
+    rackDisplay.innerHTML = '';
+    if (!shooters) return;
+    for (const shooter of shooters) {
+        const row = document.createElement('div');
+        row.className = 'rack-row';
+        const name = document.createElement('span');
+        name.className = 'rack-name';
+        name.textContent = shooter.name;
+        row.appendChild(name);
+        const next = shooter.rack.indexOf(null);
+        for (let r = 0; r * perRack < shooter.rack.length; r++) {
+            const rack = document.createElement('span');
+            rack.className = 'rack' + (r + 1 === shooter.moneyRack ? ' money-rack' : '');
+            for (let b = 0; b < perRack; b++) {
+                const i = r * perRack + b;
+                const ball = document.createElement('i');
+                ball.className = 'rack-ball ' + (shooter.rack[i] || 'left') +
+                    (b === perRack - 1 || r + 1 === shooter.moneyRack ? ' money' : '') + (i === next ? ' next' : '');
+                rack.appendChild(ball);
+            }
+            row.appendChild(rack);
+        }
+        rackDisplay.appendChild(row);
+    }
 }
 
 function updateCamera(cameraName) {
@@ -144,7 +200,7 @@ function updateEffects(effects) {
     effectsEl.innerHTML = html;
 }
 
-// Sweet Spot power-up: green band on the power meter from lo% to hi% (null hides it)
+// The green zone on the power meter, from lo% to hi% (null hides it)
 // zone = { lo, hi } in percent, or null to hide: the green band on the
 // meter, the power that scores for where you are aiming right now.
 // which: 0 = your meter, 1 = Player 2's meter
@@ -154,6 +210,40 @@ function setSweetZone(zone, which) {
     if (!zone) return;
     green.style.bottom = zone.lo + '%';
     green.style.height = Math.max(2, zone.hi - zone.lo) + '%';
+}
+
+// White Window's white bands and Tricky's fake green windows (Game.meterBands).
+// bands = [{ lo, hi, kind }] in percent; which = 0 your meter, 1 Player 2's.
+function setMeterBands(bands, which) {
+    const meter = document.getElementById(which ? 'power-bar-bg-2' : 'power-bar-bg');
+    meter.querySelectorAll('.meter-band').forEach((el) => el.remove());
+    for (const band of bands) {
+        const el = document.createElement('div');
+        el.className = 'meter-band ' + band.kind;
+        el.style.bottom = band.lo + '%';
+        el.style.height = Math.max(1, band.hi - band.lo) + '%';
+        meter.appendChild(el);
+    }
+}
+// Freeze Out: the meter looks iced over (input.js keeps its bar still)
+function setMeterFrozen(which, frozen) {
+    document.getElementById(which ? 'power-bar-bg-2' : 'power-bar-bg').classList.toggle('frozen', !!frozen);
+}
+// Reverse: the meter is flipped upside down (it fills from the top; the green flips too)
+function setMeterReversed(which, reversed) {
+    document.getElementById(which ? 'power-bar-bg-2' : 'power-bar-bg').classList.toggle('reversed', !!reversed);
+}
+
+// ---------- Screen sabotages over one player's view ----------
+// #view-fx-0 covers your view (the left half in two-player), #view-fx-1
+// Player 2's right half. looks = CSS class names from the cards (card.look
+// in powerups.js, e.g. 'darkness'); style.css draws each one.
+const viewFxShown = ['', ''];
+function setViewEffects(index, looks) {
+    const key = looks.join(' ');
+    if (key === viewFxShown[index]) return;         // nothing changed
+    viewFxShown[index] = key;
+    document.getElementById('view-fx-' + index).className = key ? 'view-fx ' + key : 'view-fx';
 }
 
 // ---------- Crosshair and golden aim dot ----------
@@ -178,9 +268,12 @@ function placeMark(el, position) {
 // left card lands first, then the right. Every flick ticks; a landing card
 // glows in its rarity's color, and rare or better cards flash with a fanfare.
 // A card can be chosen as soon as it has landed. The whole spin takes
-// 1.5 seconds of the 5 second pick.
+// 1.5 seconds of the 15 second pick.
 const pickOverlay = document.getElementById('pick-overlay');
-const pickCards = { buff: document.getElementById('pick-buff'), sabotage: document.getElementById('pick-sabotage') };
+const pickCards = {
+    buff: document.getElementById('pick-buff'), sabotage: document.getElementById('pick-sabotage'),
+    buff2: document.getElementById('pick-buff2'), sabotage2: document.getElementById('pick-sabotage2')      // (Double modifier)
+};
 const RARITY_NAMES = ['common', 'rare', 'epic', 'legendary', 'mythic'];
 const REEL_LAND = [1.0, 1.5];           // seconds until the left and right cards land
 let pickChoose = null;
@@ -234,59 +327,111 @@ function spinReel(el, card, landAt, onLand) {
     }
 }
 
+// The card slots of a pick: two cards, or four with the Double modifier
+function pickSlots(cards) {
+    return cards.buff2 !== undefined ? ['buff', 'sabotage', 'buff2', 'sabotage2'] : ['buff', 'sabotage'];
+}
+// Seconds until each card lands. At the pick that reveals the match modifier,
+// the left card lands, then the modifier, then the right card, so there is
+// time to read the modifier before choosing.
+const SLOT_LAND = { buff: 1.0, sabotage: 1.5, buff2: 1.25, sabotage2: 1.75 };
+const REVEAL_LAND = { buff: 1.0, buff2: 1.25, sabotage: 3.0, sabotage2: 3.25 };
+function landTime(pick, slot) { return (pick.modifier ? REVEAL_LAND : SLOT_LAND)[slot]; }
+
 function showPick(pick, choose) {
     stopReels();
     pickChoose = choose;
     pickOverlay.style.display = 'flex';
-    spinReel(pickCards.buff, pick.buff, REEL_LAND[0]);
-    spinReel(pickCards.sabotage, pick.sabotage, REEL_LAND[1]);
+    const slots = pickSlots(pick), four = slots.length === 4;
+    document.getElementById('pick-cards').classList.toggle('four', four);
+    document.getElementById('pick-cards').classList.toggle('reveal', !!pick.modifier);
+    if (pick.modifier) placeModifierReel(document.getElementById('pick-cards'), pickCards.sabotage);
+    document.getElementById('pick-title').textContent = four ? 'Power-up! Pick two' : 'Power-up! Pick one';
+    for (const slot of ['buff2', 'sabotage2']) pickCards[slot].style.display = four ? '' : 'none';
+    slots.forEach((slot, i) => {
+        const el = pickCards[slot];
+        el.classList.remove('chosen', 'not-chosen', 'lost');
+        el.querySelector('.pick-key').textContent = (four ? 'Press ' + (i + 1) : i ? 'Right arrow or 2' : 'Left arrow or 1') +
+            (pick.reroll ? ' | Shift+' + (i + 1) + ': reroll' : '');
+        spinReel(el, pick[slot], landTime(pick, slot));
+    });
+    // Take a Chance: a reroll button under each card
+    const rerolls = document.getElementById('pick-rerolls');
+    rerolls.innerHTML = '';
+    if (pick.reroll) {
+        slots.forEach((slot, i) => {
+            const b = document.createElement('button');
+            b.textContent = 'Reroll ' + (i + 1);
+            b.dataset.slot = slot;
+            b.addEventListener('click', () => Game.rerollPick(slot));
+            rerolls.appendChild(b);
+        });
+    }
 }
 
 function hidePick() {
     stopReels();
+    // the modifier reveal goes back to its place and its line stays on screen
+    if (modifierReel.parentElement !== modifierHome) {
+        modifierHome.insertBefore(modifierReel, modifierChip);
+        modifierReel.style.display = 'none';
+        if (Game.state.modifier) showModifier(Game.state.modifier);
+    }
     pickOverlay.style.display = 'none';
     pickChoose = null;
     pick2Overlay.style.display = 'none';
     pick2Choose = null;
 }
 
-// fraction goes from 1 (5 seconds left) down to 0
+// fraction goes from 1 (the full 15 seconds left) down to 0
 function updatePickTimer(fraction) {
     document.getElementById('pick-timer-fill').style.width = (fraction * 100) + '%';
     document.getElementById('pick2-timer-fill').style.width = (fraction * 100) + '%';
 }
 
-function choosePickCard(side) {
-    if (!pickChoose || pickCards[side].dataset.landed !== 'yes') return;     // wait for that card to land
-    pickChoose(side);
+function choosePickCard(slot) {
+    if (!pickChoose || pickCards[slot].dataset.landed !== 'yes') return;     // wait for that card to land
+    pickChoose(slot);
 }
-pickCards.buff.addEventListener('click', () => choosePickCard('buff'));
-pickCards.sabotage.addEventListener('click', () => choosePickCard('sabotage'));
+for (const slot of ['buff', 'sabotage', 'buff2', 'sabotage2']) pickCards[slot].addEventListener('click', () => choosePickCard(slot));
+const DIGIT_SLOTS = { Digit1: 'buff', Digit2: 'sabotage', Digit3: 'buff2', Digit4: 'sabotage2' };
+const ARROW_SLOTS = { ArrowLeft: 'buff', ArrowRight: 'sabotage', ArrowUp: 'buff2', ArrowDown: 'sabotage2' };
 document.addEventListener('keydown', (e) => {
     if (pick2Choose) {
-        // two-player: Player 1 uses 1 / 2, Player 2 uses the arrow keys
-        const pickFor = (who, side) => {
-            const el = document.querySelector(`#pick2-${who === Game.player ? 'player' : 'rival'} .pick-card[data-side="${side}"]`);
-            if (el && el.dataset.landed === 'yes') pick2Choose(side, who);
+        // two-player: Player 1 uses 1-4, Player 2 the arrow keys; Shift + key rerolls (Take a Chance)
+        const pickFor = (who, slot) => {
+            const el = document.querySelector(`#pick2-${who === Game.player ? 'player' : 'rival'} .pick-card[data-slot="${slot}"]`);
+            if (!el || el.dataset.landed !== 'yes') return;
+            if (e.shiftKey) Game.rerollPick(slot, who); else pick2Choose(slot, who);
         };
-        if (e.code === 'Digit1') pickFor(Game.player, 'buff');
-        if (e.code === 'Digit2') pickFor(Game.player, 'sabotage');
-        if (e.code === 'ArrowLeft') pickFor(Game.rival, 'buff');
-        if (e.code === 'ArrowRight') pickFor(Game.rival, 'sabotage');
+        if (DIGIT_SLOTS[e.code]) pickFor(Game.player, DIGIT_SLOTS[e.code]);
+        if (ARROW_SLOTS[e.code]) pickFor(Game.rival, ARROW_SLOTS[e.code]);
         return;
     }
-    if (e.code === 'ArrowLeft' || e.code === 'Digit1') choosePickCard('buff');
-    if (e.code === 'ArrowRight' || e.code === 'Digit2') choosePickCard('sabotage');
+    if (!pickChoose) return;
+    const slot = DIGIT_SLOTS[e.code] || (e.code === 'ArrowLeft' ? 'buff' : e.code === 'ArrowRight' ? 'sabotage' : null);
+    if (!slot || pickCards[slot].style.display === 'none') return;
+    if (e.shiftKey) { if (pickCards[slot].dataset.landed === 'yes') Game.rerollPick(slot); }
+    else choosePickCard(slot);
+});
+
+// A click for every button you press in the menus, the pause screen and the
+// panels (the pick cards click in markPick, so keys click too)
+document.addEventListener('click', (e) => {
+    const button = e.target.closest('button');
+    if (!button || button.disabled || button.classList.contains('pick-card')) return;
+    playSound('click', { back: button.classList.contains('back-btn') });
 });
 
 // ---------- Two-player pick screen ----------
 // pick = { buff, sabotage (Player 1's cards), p2: { buff, sabotage } }
+// (buff2 and sabotage2 too with the Double modifier.)
 // Both players' cards spin at once, the left ones landing first.
 const pick2Overlay = document.getElementById('pick2-overlay');
 let pick2Choose = null;
 
-function smallCard(card, key) {
-    return `<div class="pick-card small ${card.rarity}" data-side="${card.side}">` +
+function smallCard(card, slot, key) {
+    return `<div class="pick-card small ${card.rarity}" data-side="${card.side}" data-slot="${slot}">` +
         `<span class="pick-side">${card.side === 'buff' ? 'BUFF FOR YOU' : 'SABOTAGE THEM'}</span>` +
         `<span class="pick-rarity"></span><span class="pick-name"></span><span class="pick-text"></span>` +
         `<span class="pick-key">${key}</span></div>`;
@@ -296,20 +441,54 @@ function showPick2(pick, choose) {
     stopReels();
     pick2Choose = choose;
     pick2Overlay.style.display = 'flex';
-    const p1 = document.querySelector('#pick2-player .pick2-cards'), p2 = document.querySelector('#pick2-rival .pick2-cards');
-    p1.innerHTML = smallCard(pick.buff, 'Press 1') + smallCard(pick.sabotage, 'Press 2');
-    p2.innerHTML = smallCard(pick.p2.buff, 'Left arrow') + smallCard(pick.p2.sabotage, 'Right arrow');
-    spinReel(p1.children[0], pick.buff, REEL_LAND[0]);
-    spinReel(p1.children[1], pick.sabotage, REEL_LAND[1]);
-    spinReel(p2.children[0], pick.p2.buff, REEL_LAND[0]);
-    spinReel(p2.children[1], pick.p2.sabotage, REEL_LAND[1]);
+    const slots = pickSlots(pick), four = slots.length === 4;
+    document.getElementById('pick2-sides').classList.toggle('reveal', !!pick.modifier);
+    if (pick.modifier) placeModifierReel(document.getElementById('pick2-sides'), document.getElementById('pick2-rival'));
+    const keys1 = ['1', '2', '3', '4'], keys2 = ['Left', 'Right', 'Up', 'Down'];
+    const sets = [[document.querySelector('#pick2-player .pick2-cards'), pick, keys1],
+        [document.querySelector('#pick2-rival .pick2-cards'), pick.p2, keys2]];
+    for (const [box, cards, keys] of sets) {
+        box.classList.toggle('four', four);
+        box.innerHTML = slots.map((slot, i) => smallCard(cards[slot], slot, (four ? '' : 'Press ') + keys[i])).join('');
+        slots.forEach((slot, i) => spinReel(box.children[i], cards[slot], landTime(pick, slot)));
+    }
+    const how = four ? 'pick two' : 'pick one';
+    document.querySelector('#pick2-overlay h2').textContent = 'Power-up! Each player ' + how +
+        (pick.reroll ? ' (Shift + your key: reroll)' : '');
+    document.querySelector('#pick2-player .pick2-who').textContent = 'PLAYER 1: press ' + (four ? '1 to 4' : '1 or 2');
+    document.querySelector('#pick2-rival .pick2-who').textContent = 'PLAYER 2: ' + (four ? 'arrow keys' : 'press Left or Right arrow');
 }
 
-// Show which card a player locked in. who is 'player' or 'rival'.
-function markPick2(who, side) {
-    for (const el of document.querySelectorAll(`#pick2-${who} .pick-card`)) {
-        el.classList.add(el.dataset.side === side ? 'chosen' : 'not-chosen');
+// The card element for one player's slot (who is 'player' or 'rival')
+function pickCardEl(who, slot) {
+    if (pick2Choose) return document.querySelector(`#pick2-${who} .pick-card[data-slot="${slot}"]`);
+    return who === 'player' ? pickCards[slot] : null;
+}
+// Show which card a player took. done: they have taken all their cards.
+function markPick(who, slot, done) {
+    if (slot !== 'skip' && slot !== 'lost') playSound('click');
+    const el = pickCardEl(who, slot);
+    if (el) el.classList.add('chosen');
+    if (!done || !pick2Choose) return;
+    for (const other of document.querySelectorAll(`#pick2-${who} .pick-card`)) {
+        if (!other.classList.contains('chosen')) other.classList.add('not-chosen');
     }
+}
+// Take a Chance: a card was rerolled. card = the new, higher card, or null (lost).
+function showReroll(who, slot, card) {
+    const el = pickCardEl(who, slot);
+    if (!el) return;
+    if (card) {
+        spinReel(el, card, 0.8);
+    } else {
+        el.dataset.landed = '';
+        el.classList.add('lost');
+        el.querySelector('.pick-name').textContent = 'LOST';
+        el.querySelector('.pick-text').textContent = 'The reroll was not higher';
+        playSound('groan');
+    }
+    const button = document.querySelector(`#pick-rerolls button[data-slot="${slot}"]`);
+    if (button && who === 'player') button.disabled = true;
 }
 
 // ---------- Two-player HUD ----------
@@ -493,7 +672,12 @@ function updateRace(left, right, leftName, rightName) {
 // It keeps spinning even if a card is picked first. There is nothing to choose.
 const modifierReel = document.getElementById('modifier-reel');
 const modifierChip = document.getElementById('modifier-chip');
-const MODIFIER_LAND = 2.2;              // seconds: after both cards have landed
+const MODIFIER_LAND = 2.4;              // seconds: after the left card and before the right one (REVEAL_LAND)
+const modifierHome = modifierReel.parentElement;     // where it lives outside a pick
+// Put the reveal between the cards of the pick screen (hidePick puts it back)
+function placeModifierReel(parent, before) {
+    parent.insertBefore(modifierReel, before);
+}
 let modifierTimers = [];
 function showModifierReel(modifier) {
     modifierTimers.forEach(clearTimeout);
@@ -501,7 +685,7 @@ function showModifierReel(modifier) {
     const name = document.getElementById('modifier-reel-name');
     const text = document.getElementById('modifier-reel-text');
     modifierReel.className = 'spinning';
-    modifierReel.style.display = 'block';
+    modifierReel.style.display = 'flex';
     text.textContent = '';
     // flick through '???' and the modifier names, slowing down, like the cards
     const names = Modifiers.LIST.map((m) => m.name).concat(['???']);
@@ -520,11 +704,7 @@ function showModifierReel(modifier) {
         playSound('fanfare', { rarity: 'epic' });
         flashScreen('purple');
     }, MODIFIER_LAND * 1000));
-    // after a few seconds the big reel goes and the small line stays
-    modifierTimers.push(setTimeout(() => {
-        modifierReel.style.display = 'none';
-        showModifier(modifier);
-    }, (MODIFIER_LAND + 3.5) * 1000));
+    // it stays for the rest of the pick; then hidePick leaves the small line on screen
 }
 // The line at the bottom of the screen (null hides it, e.g. at a new match)
 function showModifier(modifier) {

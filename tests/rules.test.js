@@ -139,11 +139,31 @@ quietStart();
 check('the green zone shows by default', Game.zoneVisible(player));
 player.effects.blind = { level: 1, left: 3 };
 check('Blind Meter hides it', !Game.zoneVisible(player));
-player.effects.sweet = { level: 1, left: 3 };
-check('Sweet Spot shows it anyway', Game.zoneVisible(player));
-globalThis.getDifficultySettings = () => ({ name: 'Hard', chargeSpeed: 110 });
-quietStart();
-check('Hard hides the green zone', !Game.zoneVisible(player));
+state.showZone = true;
+check('the sandbox "show green zone" box shows it anyway', Game.zoneVisible(player));
+state.showZone = false;
+// the difficulty changes the green window's size, never hides it
+function zoneWidth(name, size) {
+    globalThis.getDifficultySettings = () => ({ name: name, greenSize: size });
+    quietStart();
+    const z = Game.greenZone(player, 0, 0);
+    return { zone: z, width: z.hi - z.lo, visible: Game.zoneVisible(player) };
+}
+const easyZone = zoneWidth('Easy', 1.3), mediumZone = zoneWidth('Medium', 1), hardZone = zoneWidth('Hard', 0.75);
+check('Hard still shows the green zone', hardZone.visible && easyZone.visible);
+check('the green window is bigger on Easy and smaller on Hard',
+    easyZone.width > mediumZone.width * 1.25 && hardZone.width < mediumZone.width * 0.8,
+    [easyZone, mediumZone, hardZone].map((d) => d.width.toFixed(1)).join(' / '));
+// a release at the very edges of Easy's bigger window still goes in
+let easyMakes = 0;
+for (const p of [easyZone.zone.lo, easyZone.zone.hi]) {
+    globalThis.getDifficultySettings = () => ({ name: 'Easy', greenSize: 1.3 });
+    quietStart();
+    Game.shoot(p, 0, 0);
+    run(5);
+    easyMakes += player.made;
+}
+check('Easy: a release at either edge of the bigger window goes in', easyMakes === 2);
 delete globalThis.getDifficultySettings;
 // Shaky Hands and rain shake the crosshair instead of adding random error
 quietStart();
@@ -208,8 +228,6 @@ for (let i = 0; i < 500; i++) {
     if (PowerUps.rollCard('buff', row, 'rare').rarity === 'epic') sidesOk = false;
 }
 check('left card is always a buff, right card a sabotage, rarity cap works', sidesOk);
-check('22 power-ups: 12 buffs and 10 sabotages (the 20 originals, Blind Meter and the placeholder mythic)', PowerUps.LIST.length === 22 &&
-    PowerUps.LIST.filter((c) => c.side === 'buff').length === 12);
 const blind = PowerUps.byId('blind');
 check('Blind Meter is a rare sabotage that lasts 3 shots', blind.side === 'sabotage' && blind.rarity === 'rare' && blind.kind === 'shots' && blind.amount === 3);
 let blindOffered = false;
@@ -234,16 +252,10 @@ for (const rarity of PowerUps.RARITIES) {
 }
 check('the pick reel slows down and lands on the real rarity exactly on time', reelOk);
 check('just before landing it teases one rarity higher (nothing above mythic)', teaseOk);
-check('both cards land within the first 1.5 of the 5 seconds', Game.SETTINGS.pickChooseTime - 1.5 >= 3);
+check('both cards land within the first 1.5 of the 15 seconds', Game.SETTINGS.pickChooseTime - 1.5 >= 3);
 
 // ---------- Power-up effects ----------
 const card = (id) => PowerUps.byId(id);
-
-quietStart();
-Game.applyCard(card('hothand'), player);
-check('Hot Hand jumps the streak to 3', player.streak === 3);
-Game.applyCard(card('extinguish'), rival);
-check("Extinguisher ends the opponent's streak", player.streak === 0);
 
 quietStart();
 playerShot(true); playerShot(true);
@@ -254,31 +266,14 @@ playerShot(false);
 check('...but only one miss', player.streak === 0);
 
 quietStart();
-Game.applyCard(card('golden'), player);
-playerShot(true);
-check('Golden Ball doubles the next make', player.score === 4, 'score ' + player.score);
-playerShot(false);
-playerShot(true);
-check('...and only the next make', player.score === 6, 'score ' + player.score);
-
-quietStart();
-Game.applyCard(card('money'), player);
-playerShot(true);
-check('Moneyball makes a 2-point spot worth 3', player.score === 3, 'score ' + player.score);
-
-quietStart();
-Game.applyCard(card('double'), player);
-playerShot(true);
-check('Double Ball throws 2 balls and both count', player.made === 2 && player.attempts === 1,
-    `made ${player.made}, attempts ${player.attempts}`);
-
-quietStart();
-Game.applyCard(card('wide'), player);
+Game.applyCard(card('bigrim'), player);
 Game.applyCard(card('tiny'), rival);       // the rival sabotages the player
 run(0.1);
-check('Wide Rim and Tiny Rim change the rim size', Math.abs(player.hoop.rimScale - 1.2 * 0.85) < 1e-9);
-run(16);
-check('...and wear off after 15 seconds', player.hoop.rimScale === 1 && !PowerUps.has(player, 'wide'));
+check('Big Rim and Tiny Rim change the rim size', Math.abs(player.hoop.rimScale - 2 * 0.85) < 1e-9);
+run(15);
+check('...Tiny Rim wears off after 15 seconds', Math.abs(player.hoop.rimScale - 2) < 1e-9);
+run(5.1);
+check('...and Big Rim after 20', player.hoop.rimScale === 1 && !PowerUps.has(player, 'bigrim'));
 
 quietStart();
 Game.applyCard(card('moving'), player);    // the player sabotages the rival
@@ -296,12 +291,494 @@ check('picking a card again levels it up', PowerUps.level(player, 'guide') === 2
 playerShot(false);
 check('"next N shots" cards count down per shot', player.effects.guide.left === 5);
 
-quietStart({ length: 60 });
-Game.applyCard(card('freeze'), player);
-run(5);
-check('Time Freeze stops the clock', Math.abs(state.timeLeft - 60) < 1e-6, 'time left ' + state.timeLeft.toFixed(2));
-run(6);
-check('...for 10 seconds', state.timeLeft < 60 && state.timeLeft > 58);
+// ---------- Card system: Double, Jinx, Shield, Immunity, Wipeout ----------
+// (set straight onto the shooter here; the cards themselves are tested further down)
+quietStart();
+player.effects.double = { level: 1, left: 1 };
+Game.applyCard(card('guide'), player);
+Game.applyCard(card('tiny'), player);           // on the rival
+check('Double doubles the next card: 3 shots become 6', player.effects.guide.left === 6 && !PowerUps.has(player, 'double'));
+check('...and only the next one', Math.abs(rival.effects.tiny.power - 0.15) < 1e-9 && rival.effects.tiny.left === 15);
+quietStart();
+player.effects.double = { level: 1, left: 1 };
+Game.applyCard(card('tiny'), player);
+check('Double doubles strength and length: Tiny Rim 15% for 15 s becomes 30% for 30 s',
+    Math.abs(rival.effects.tiny.power - 0.3) < 1e-9 && rival.effects.tiny.left === 30);
+quietStart();
+player.effects.jinx = { level: 1, left: 1 };
+Game.applyCard(card('tiny'), player);
+Game.applyCard(card('guide'), player);
+check('Jinx halves the next card: Tiny Rim 15% for 15 s becomes 7.5% for 7.5 s',
+    Math.abs(rival.effects.tiny.power - 0.075) < 1e-9 && rival.effects.tiny.left === 7.5 && !PowerUps.has(player, 'jinx'));
+check('...shot counts round down but never below 1, and only the next card', player.effects.guide.left === 3 && PowerUps.scaleCount(3, 0.5) === 1 && PowerUps.scaleCount(5, 0.5) === 2);
+quietStart();
+player.effects.double = { level: 1, left: 1 };
+player.effects.jinx = { level: 1, left: 1 };
+Game.applyCard(card('guide'), player);
+check('Double and Jinx together cancel out', player.effects.guide.left === 3 && !PowerUps.has(player, 'double') && !PowerUps.has(player, 'jinx'));
+
+quietStart();
+rival.effects.shield = { level: 1, left: 1 };
+Game.applyCard(card('fog'), player);
+check('a Shield blocks one sabotage', !PowerUps.has(rival, 'fog') && !PowerUps.has(rival, 'shield'));
+Game.applyCard(card('fog'), player);
+check('...and only one', PowerUps.has(rival, 'fog'));
+Game.applyCard(card('guide'), rival);
+check('...buffs are never blocked', PowerUps.has(rival, 'guide'));
+quietStart();
+rival.effects.immunity = { level: 1, left: 0 };
+for (const id of ['fog', 'tiny', 'blind', 'moving', 'blackout', 'cold']) Game.applyCard(card(id), player);
+check('Immunity blocks every sabotage', Object.keys(rival.effects).length === 1 && PowerUps.has(rival, 'immunity'));
+Game.applyCard({ id: 'mythicTest', name: 'Mythic test', side: 'sabotage', rarity: 'mythic', kind: 'time', amount: 5 }, player);
+check('...but a mythic sabotage gets through', PowerUps.has(rival, 'mythicTest'));
+quietStart();
+for (const id of ['guide', 'bigrim', 'second', 'steady']) Game.applyCard(card(id), rival);
+Game.applyCard(card('fog'), player);
+Game.applyCard({ id: 'wipeout', name: 'Wipeout', side: 'sabotage', rarity: 'legendary', kind: 'instant' }, player);
+check('Wipeout removes all of the opponent\'s power-ups (sabotages on them stay)',
+    Object.keys(rival.effects).join() === 'fog', Object.keys(rival.effects).join());
+
+// ---------- v2 cards: commons ----------
+// every card has what the pick screen needs, and the right count per rarity
+function countOf(side, rarity) { return PowerUps.LIST.filter((c) => c.side === side && c.rarity === rarity && !c.placeholder).length; }
+check('every card has an id, name, rarity, side and text', PowerUps.LIST.every((c) => c.id && c.name && c.text &&
+    (PowerUps.RARITIES.includes(c.rarity) || c.rarity === 'horse') && (c.side === 'buff' || c.side === 'sabotage')));     // ('horse': HORSE-only conditions, never drawn)
+check('card ids are all different', new Set(PowerUps.LIST.map((c) => c.id)).size === PowerUps.LIST.length);
+check('10 common boosts and 10 common sabotages', countOf('buff', 'common') === 10 && countOf('sabotage', 'common') === 10,
+    countOf('buff', 'common') + ' / ' + countOf('sabotage', 'common'));
+check('pick card text is short enough to fit the card (80 letters at most)', PowerUps.LIST.every((c) => c.placeholder || c.text.length <= 80),
+    PowerUps.LIST.filter((c) => c.text.length > 80).map((c) => c.id).join());
+
+// a bank shot's points, with and without Bank Shots (a make from spot 3, no streak)
+quietStart();
+check('Bank Shots: bank makes +2 for the next 3 shots', (() => {
+    const plain = Game.pointsFor(player, 2, { bank: true }, 3);
+    Game.applyCard(card('bank'), player);
+    const ball = Game.throwBall(player, 5, 0, 0, 0);            // the shot carries the bonus from the throw
+    const banked = Game.pointsFor(player, 2, { bank: true }, 3, ball);
+    const swish = Game.pointsFor(player, 2, { swish: true }, 3, ball);
+    return plain === 2 && banked === 4 && swish === 2 && player.effects.bank.left === 2;
+})());
+quietStart();
+const greenPlain = Game.greenZone(player, 0, 0);
+Game.applyCard(card('green'), player);
+const greenBig = Game.greenZone(player, 0, 0);
+check('Green Window: the green zone is 20% bigger', Math.abs((greenBig.hi - greenBig.lo) / (greenPlain.hi - greenPlain.lo) - 1.2) < 0.01,
+    ((greenBig.hi - greenBig.lo) / (greenPlain.hi - greenPlain.lo)).toFixed(3));
+let greenOk = true;
+for (const p of [greenBig.lo + 0.1, greenBig.hi - 0.1]) { quietStart(); Game.applyCard(card('green'), player); Game.shoot(p, 0, 0); run(4); if (player.made !== 1) greenOk = false; }
+check('...and a release anywhere in the bigger zone still goes in', greenOk);
+quietStart();
+Game.applyCard(card('squeeze'), player);        // on the rival
+const squeezed = Game.greenZone(rival, 0, 0), rivalPlain = (() => { const z = Game.aimZone(rival, 0, 0); return z.hi - z.lo; })();
+check('Squeeze: their green zone is 20% smaller for 5 shots', Math.abs((squeezed.hi - squeezed.lo) / rivalPlain - 0.8) < 0.01 && rival.effects.squeeze.left === 5);
+quietStart();
+Game.applyCard(card('rim'), player);
+run(0.1);
+check('Bigger Rim: 15% larger for 15 seconds', Math.abs(player.hoop.rimScale - 1.15) < 1e-9);
+run(15.1);
+check('...then back to normal', player.hoop.rimScale === 1);
+quietStart();
+Game.applyCard(card('steady'), player);
+check('Steady Hands: the meter charges 20% slower for 5 shots', Math.abs(Game.meterSpeed(player) - 0.8) < 1e-9 && player.effects.steady.left === 5);
+Game.applyCard(card('fast'), rival);            // the rival uses Fast Meter on you
+check('...and Fast Meter makes it 30% faster', Math.abs(Game.meterSpeed(player) - 0.8 * 1.3) < 1e-9);
+quietStart();
+Game.applyCard(card('swish'), player);
+check('Swish Bonus: swishes +1 for 15 seconds', Game.pointsFor(player, 2, { swish: true }, 3) === 3 && Game.pointsFor(player, 2, {}, 3) === 2);
+Game.start({ freeSpots: true, rival: noCards, length: 120, moneySpot: 5 });
+state.nextPickAt = Infinity;
+const fansBefore = state.fans;
+Game.applyCard(card('crowdpop'), player);
+check('Crowd Pop: your fan meter moves 15% of the way toward you', Math.abs(state.fans - fansBefore - 0.3) < 1e-9);
+const fansMid = state.fans;
+Game.applyCard(card('boo'), rival);             // the rival boos you
+check('Boo Birds: their fan meter drops 15-20%', fansMid - state.fans >= 0.3 - 1e-9 && fansMid - state.fans <= 0.4 + 1e-9);
+state.freeSpots = false;
+player.spot = 2; player.spotShots = 3;
+Game.applyCard(card('spotskip'), player);
+check('Spot Skip: moves you to your money spot with 5 fresh shots', player.spot === 5 && player.spotShots === 0);
+Game.applyCard(card('offspot'), rival);         // the rival moves you
+check('Off Spot: moves them to the spot farthest from their money spot', player.spot === 1);
+quietStart();
+Game.applyCard(card('calm'), player);
+Game.setCourt('boardwalk');
+state.wind[0] = 0.3;
+check('Calm Weather: no wind on your shots (the rival still has it)', Game.windFor(player)[0] === 0 && Game.windFor(rival)[0] === 0.3);
+Game.setCourt('rooftop');
+check('...and no rain shake', Game.aimShake(player) === 0 && Game.aimShake(rival) > 0);
+Game.setCourt('home');
+quietStart();
+playerShot(true);
+Game.applyCard(card('foot'), rival);            // on you
+playerShot(true); playerShot(true); playerShot(true);
+const footScore = player.score;
+playerShot(true);
+check('Foot on the Line: the next 3 makes are worth 1 less, then normal', footScore === 2 + 2 + 2 + 3 && player.score === footScore + 4,
+    'scores ' + footScore + ', ' + player.score);
+quietStart();
+Game.applyCard(card('butter'), rival);          // on you
+Game.shoot(goodPower(player), 0, 0);
+run(4);
+check('Butterfingers: the next shot slips out weak, even in the green', player.attempts === 1 && player.made === 0 && !PowerUps.has(player, 'butter'));
+Game.shoot(goodPower(player), 0, 0);
+run(4);
+check('...only that shot', player.made === 1);
+quietStart();
+Game.applyCard(card('delay'), rival);           // on you
+Game.shoot(goodPower(player), 0, 0);
+run(0.5);
+const heldAt = player.attempts;
+run(0.5);
+check('Delay: the ball leaves a moment after the release', heldAt === 0 && player.attempts === 1);
+Game.shoot(goodPower(player), 0, 0); run(1);
+Game.shoot(goodPower(player), 0, 0); run(1);
+Game.shoot(goodPower(player), 0, 0);
+check('...for 3 shots, then normal again', player.attempts === 4 && !PowerUps.has(player, 'delay'));
+quietStart();
+Game.applyCard(card('flashlight'), player);     // on the rival
+check('Flashlight: shows on their screen only, for 2 shots', Game.viewLooks(rival).includes('flashlight') && Game.viewLooks(player).length === 0 &&
+    rival.effects.flashlight.left === 2);
+
+// ---------- v2 cards: rares ----------
+check('10 rare boosts and 10 rare sabotages', countOf('buff', 'rare') === 10 && countOf('sabotage', 'rare') === 10,
+    countOf('buff', 'rare') + ' / ' + countOf('sabotage', 'rare'));
+quietStart();
+Game.applyCard(card('inferno'), player);
+check('Instant Inferno: your streak jumps to On Fire', player.streak === Game.TIERS[1].makes);
+quietStart();
+playerShot(true); playerShot(true); playerShot(true);
+Game.applyCard(card('cold'), rival);            // on you
+check('Cold Streak: your streak is gone', player.streak === 0);
+for (let i = 0; i < 5; i++) playerShot(true);
+check("...and you can't heat up while it lasts", player.streak === 5 && Game.heatTier(player) === null && Game.pointsFor(player, 2, {}, 3) === 2);
+run(20.1);
+check('...then you can again', Game.heatTier(player) !== null);
+quietStart();
+Game.applyCard(card('doublepts'), player);
+check('Double Points: makes are worth double for 10 seconds', Game.pointsFor(player, 2, {}, 3) === 4);
+run(10.1);
+check('...then normal', Game.pointsFor(player, 2, {}, 3) === 2);
+quietStart();
+Game.applyCard(card('half'), rival);            // on you
+check('Half Points: makes are worth half, rounded down, at least 1',
+    Game.pointsFor(player, 2, {}, 3) === 1 && Game.pointsFor(player, 3, {}, 1) === 1);
+quietStart();
+state.fans = -0.4;
+Game.applyCard(card('crowdyours'), player);
+check('Crowd Is Yours: the fan meter swings to halfway on your side', Math.abs(state.fans - 0.5) < 1e-9);
+state.fans = 0.2;
+Game.applyCard(card('crowdyours'), rival);
+check('...for either player', Math.abs(state.fans + 0.5) < 1e-9);
+state.fans = 0.6;
+Game.applyCard(card('crowdturn'), rival);       // on you
+check('Crowd Turn: their fan meter goes back to neutral', Math.abs(state.fans) < 1e-9);
+state.fans = -0.3;
+Game.applyCard(card('crowdturn'), rival);
+check('...and does nothing if the crowd is not with them', Math.abs(state.fans + 0.3) < 1e-9);
+quietStart();
+const bigPlain = Game.greenZone(player, 0, 0);
+Game.applyCard(card('biggreen'), player);
+const bigZone = Game.greenZone(player, 0, 0);
+check('Big Green: the green window is doubled for 5 shots',
+    Math.abs((bigZone.hi - bigZone.lo) / (bigPlain.hi - bigPlain.lo) - 2) < 0.01 && player.effects.biggreen.left === 5);
+quietStart();
+Game.applyCard(card('iron'), player);
+playerShot(true); playerShot(true); playerShot(true); playerShot(false);
+check('Iron Streak: a miss drops the streak only to 2', player.streak === 2);
+run(30.1);
+playerShot(false);
+check('...for 30 seconds', player.streak === 0);
+// Rim Magnet: find a release that rattles out off the rim, then try it with the magnet
+const rimWin = Game.makeWindow(player, 3, 0, 0);
+let rimPower = null;
+for (let p = rimWin.hi + 1; p < rimWin.hi + 10 && rimPower === null; p += 0.5) {
+    quietStart();
+    const b = Game.throwBall(player, p, 0, 0, 0); run(4);
+    if (b.touchedRim && player.made === 0) rimPower = p;
+}
+quietStart();
+Game.applyCard(card('magnet'), player);
+Game.throwBall(player, rimPower, 0, 0, 0); run(4);
+check('Rim Magnet: a shot that hits the rim rolls in', rimPower !== null && player.made === 1, 'rim miss at ' + rimPower);
+quietStart({ moneySpot: 5 });
+Game.applyCard(card('spotup'), player);
+playerShot(true);
+check('Spot Up: your next 3 shots count as your money spot (x2)', player.score === 4 && player.effects.spotup.left === 2, 'score ' + player.score);
+const plainRun = [], momentumRun = [];
+for (const list of [plainRun, momentumRun]) {
+    quietStart();
+    if (list === momentumRun) Game.applyCard(card('momentum'), player);
+    for (let i = 0; i < 4; i++) { const before = player.score; playerShot(true); list.push(player.score - before); }
+}
+check('Momentum: each make in a row adds +1', momentumRun.every((p, i) => p - plainRun[i] === i), plainRun + ' -> ' + momentumRun);
+quietStart();
+Game.applyCard(card('double'), player);
+check('Double: waits for your next power-up', PowerUps.has(player, 'double'));
+Game.applyCard(card('tiny'), player);
+check('...then doubles it', Math.abs(rival.effects.tiny.power - 0.3) < 1e-9 && rival.effects.tiny.left === 30 && !PowerUps.has(player, 'double'));
+quietStart();
+Game.applyCard(card('jinx'), rival);            // on you
+check('Jinx: sits on the opponent', PowerUps.has(player, 'jinx'));
+Game.applyCard(card('biggreen'), player);
+check('...and halves their next power-up', player.effects.biggreen.left === 2 && PowerUps.power(player, 'biggreen') === 0.5 && !PowerUps.has(player, 'jinx'));
+quietStart();
+player.effects.shield = { level: 1, left: 1 };
+Game.applyCard(card('jinx'), rival);
+check('a Shield blocks a Jinx', !PowerUps.has(player, 'jinx') && !PowerUps.has(player, 'shield'));
+quietStart();
+Game.applyCard(card('shift'), rival);           // on you
+const shownZone = Game.greenZone(player, 0, 0), realZone = Game.greenZone(player, 0, 0, true);
+check('Green Shift: your green window shows somewhere else', Math.abs(shownZone.lo - realZone.lo) >= 5);
+Game.shoot((shownZone.lo + shownZone.hi) / 2, 0, 0); run(4);
+check('...but a release in the moved window still goes in', player.made === 1 && player.effects.shift.left === 4);
+quietStart();
+Game.applyCard(card('rain'), player);           // on the rival
+check('Rainstorm: rain on their court only', Game.aimShake(rival) > 0 && Game.aimShake(player) === 0 && !!Game.stormFor(rival) && !Game.stormFor(player));
+quietStart();
+Game.applyCard(card('crosswind'), player);
+check('Crosswind: wind on their court only', Math.hypot(...Game.windFor(rival)) > 0.5 && Game.windFor(player).every((v) => v === 0));
+Game.applyCard(card('calm'), rival);
+check('...and Calm Weather cancels it', Game.windFor(rival).every((v) => v === 0));
+check('Slow Green: the meter moves half as fast in the green for 20 seconds',
+    card('slowgreen').power === 0.5 && card('slowgreen').amount === 20);
+
+// ---------- v2 cards: epics ----------
+check('10 epic boosts and 10 epic sabotages', countOf('buff', 'epic') === 10 && countOf('sabotage', 'epic') === 10,
+    countOf('buff', 'epic') + ' / ' + countOf('sabotage', 'epic'));
+quietStart();
+const lightPlain = Game.greenZone(player, 0, 0);
+Game.applyCard(card('greentime'), player);
+const lightZone = Game.greenZone(player, 0, 0);
+check('Green Light: the green window is doubled for 20 seconds', Math.abs((lightZone.hi - lightZone.lo) / (lightPlain.hi - lightPlain.lo) - 2) < 0.01);
+run(20.1);
+check('...then normal', Math.abs(Game.greenZone(player, 0, 0).hi - lightPlain.hi) < 1e-9);
+quietStart();
+Game.applyCard(card('white'), player);
+const whiteZone = Game.greenZone(player, 0, 0), whiteBands = Game.meterBands(player, whiteZone);
+check('White Window: a white band on each side of the green', whiteBands.length === 2 && whiteBands.every((b) => b.kind === 'white') &&
+    whiteBands[0].hi === whiteZone.lo && whiteBands[1].lo === whiteZone.hi);
+const realRandom = Math.random;
+let whiteMakes = 0;
+for (const roll of [0.2, 0.4, 0.6, 0.8]) {
+    quietStart(); Game.applyCard(card('white'), player);
+    Math.random = () => roll;
+    Game.shoot(whiteZone.hi + 4, 0, 0);
+    Math.random = realRandom;
+    run(4);
+    whiteMakes += player.made;
+}
+check('...and half the releases in the white go in', whiteMakes === 2, whiteMakes + ' of 4');
+quietStart();
+Game.applyCard(card('shield'), player);
+check('Shield: held until a sabotage comes', PowerUps.has(player, 'shield') && player.effects.shield.left === 1);
+Game.applyCard(card('fog'), rival);
+check('...then blocks it and is gone', !PowerUps.has(player, 'fog') && !PowerUps.has(player, 'shield'));
+quietStart();
+Game.applyCard(card('comeback'), player);
+playerShot(false);
+playerShot(true);
+check('Comeback: the shot after a miss is worth x3', player.score === 6, 'score ' + player.score);
+playerShot(true);
+check('...only that shot', player.score === 6 + 3, 'score ' + player.score);
+quietStart();
+Game.applyCard(card('crosswind'), player);      // wind on the rival...
+Game.applyCard(card('bubble'), rival);          // ...who has a Bubble
+Game.setCourt('rooftop');
+check('Bubble: no wind or rain on your shots', Game.windFor(rival).every((v) => v === 0) && Game.aimShake(rival) === 0 && Game.aimShake(player) > 0);
+run(30);
+check('...for the rest of the game', PowerUps.has(rival, 'bubble'));
+Game.setCourt('home');
+quietStart({ moneySpot: 5 });
+Game.applyCard(card('spotlock'), player);
+playerShot(true);
+run(20.1);
+playerShot(true);
+check('Spot Lock: every shot counts as your money spot for 20 seconds', player.score === 4 + 3, 'score ' + player.score);
+quietStart();
+Game.applyCard(card('greenpts'), player);
+Game.shoot(goodPower(player), 0, 0); run(4);
+playerShot(true);       // thrown straight, not released in the green
+check('Green Means Points: green makes are worth +2', player.score === 4 + 3, 'score ' + player.score);
+const tripleRun = [];
+quietStart();
+Game.applyCard(card('triple'), player);
+for (let i = 0; i < 6; i++) { const before = player.score; playerShot(true); tripleRun.push(player.score - before); }
+check('Triple Threat: every 3rd make in a row is worth x3', tripleRun.join(',') === '2,3,9,4,4,12', tripleRun.join(','));
+quietStart();
+state.fans = -0.5;
+Game.applyCard(card('fullhouse'), player);
+check('Full House: your fan meter maxes out', state.fans === 1 && player.crowdFire);
+quietStart();
+Game.applyCard(card('freezeout'), player);      // on the rival
+check('Freeze Out: their meter freezes for 3 shots', Game.meterMods(rival).frozen && !Game.meterMods(player).frozen && rival.effects.freezeout.left === 3);
+quietStart();
+Game.applyCard(card('thunder'), player);
+const thunder = Game.stormFor(rival);
+check('Thunderstorm: rain, wind and lightning on their court only', thunder.rain > 0 && thunder.wind > 0 && thunder.lightning &&
+    Game.viewLooks(rival).includes('lightning') && !Game.stormFor(player) && Game.windFor(rival)[0] > 0.3 && Game.aimShake(rival) > 0);
+quietStart();
+Game.applyCard(card('autorelease'), player);
+check('Auto Release: their meter lets go by itself for 3 shots', Game.meterMods(rival).autoRelease && rival.effects.autorelease.left === 3);
+quietStart();
+Game.applyCard(card('ice'), player);
+check('Ice Court: their aim slides for 15 seconds (main.js moves the crosshair)', PowerUps.power(rival, 'ice') === 1 && rival.effects.ice.left === 15);
+quietStart();
+Game.applyCard(card('oneball'), rival);         // on you
+Game.shoot(goodPower(player), 0, 0);
+run(0.6);
+Game.shoot(goodPower(player), 0, 0);
+check('One at a Time: no second ball while one is in the air', player.attempts === 1);
+run(3);
+Game.shoot(goodPower(player), 0, 0);
+check('...but the next shot once it lands', player.attempts === 2);
+quietStart();
+Game.applyCard(card('greengone'), rival);
+check('Green Gone: no green window for 20 seconds', Game.greenZone(player, 0, 0) === null);
+run(20.1);
+check('...then it is back', Game.greenZone(player, 0, 0) !== null);
+quietStart();
+Game.applyCard(card('tricky'), rival);          // on you
+const trickyZone = Game.greenZone(player, 0, 0), fakes = Game.meterBands(player, trickyZone);
+const overlaps = (a, b) => a.lo < b.hi && b.lo < a.hi;
+check('Tricky: two fake windows the same size as the real one, all apart', fakes.length === 2 && fakes.every((f) => f.kind === 'fake' &&
+    Math.abs((f.hi - f.lo) - (trickyZone.hi - trickyZone.lo)) < 1e-9 && !overlaps(f, trickyZone)) && !overlaps(fakes[0], fakes[1]));
+Game.shoot((fakes[0].lo + fakes[0].hi) / 2, 0, 0); run(4);
+check('...a release in a fake window misses', player.attempts === 1 && player.made === 0);
+let trickyEdge = 0;
+for (let i = 0; i < 4; i++) {
+    quietStart(); Game.applyCard(card('tricky'), rival);
+    Game.shoot(trickyZone.hi + 0.5 + i * 0.5, 0, 0); run(4); trickyEdge += player.made;
+}
+check('...and so does a release just outside the real one', trickyEdge === 0);
+Game.shoot((trickyZone.lo + trickyZone.hi) / 2, 0, 0); run(4);
+check('...but the real window still goes in', player.made === 1);
+quietStart();
+Game.applyCard(card('quake'), player);
+check('Earthquake: their aim shakes and their meter is 30% faster', Game.aimShake(rival) > 0 && Math.abs(Game.meterSpeed(rival) - 1.3) < 1e-9 &&
+    Game.aimShake(player) === 0);
+
+// ---------- v2 cards: legendaries ----------
+check('10 legendary boosts and 10 legendary sabotages', countOf('buff', 'legendary') === 10 && countOf('sabotage', 'legendary') === 10,
+    countOf('buff', 'legendary') + ' / ' + countOf('sabotage', 'legendary'));
+check('the cut cards are gone', ['glass', 'hothand', 'wide', 'extinguish', 'money', 'freeze', 'sweet', 'golden', 'doubleball'].every((id) => !card(id)));
+check('only the placeholder mythic is left (mythics are on hold)', PowerUps.LIST.filter((c) => c.rarity === 'mythic').map((c) => c.id).join() === 'placeholder');
+quietStart();
+Game.applyCard(card('fiveball'), player);
+Game.shoot(goodPower(player), 0, 0); run(4);
+check('Five Ball: one shot throws 5 balls', player.attempts === 1 && player.made >= 3, `made ${player.made} from ${player.attempts} shot`);
+run(10);
+const fiveMade = player.made;
+Game.shoot(goodPower(player), 0, 0); run(4);
+check('...for 10 seconds', player.made === fiveMade + 1);
+quietStart();
+playerShot(true); playerShot(true); playerShot(true);
+Game.applyCard(card('unbreak'), player);
+playerShot(false); playerShot(false);
+check('Unbreakable: misses never break your streak', player.streak === 3 && player.combo === 0);
+quietStart();
+Game.shoot(goodPower(player), 0.7, 0.6); run(4);
+const wildAimMade = player.made;
+quietStart();
+Game.applyCard(card('autoaim'), player);
+Game.shoot(goodPower(player), 0.7, 0.6); run(4);
+check('Auto Aim: the shot uses perfect aim wherever the crosshair is', wildAimMade === 0 && player.made === 1);
+quietStart();
+Game.applyCard(card('fanfav'), player);
+state.fans = 0.2;
+for (let i = 0; i < 4; i++) Game.applyCard(card('boo'), rival);
+playerShot(false); playerShot(false);
+check('Fan Favorite: your fan meter never drops below neutral', state.fans >= 0, state.fans.toFixed(2));
+quietStart();
+Game.applyCard(card('fanfav'), rival);
+state.fans = 0.6;
+run(1);
+check("...the rival's keeps it on their side too", state.fans <= 0);
+quietStart();
+Game.applyCard(card('clone'), player);
+Game.shoot(goodPower(player), 0, 0); run(4);
+check('Clone: the clone copies your shot from beside you, and its make counts', player.attempts === 1 && player.made === 2);
+playerShot(false);
+check("...the clone's miss does not count twice", player.streak === 0 && player.made === 2);
+quietStart();
+Game.applyCard(card('immunity'), player);
+for (const id of ['fog', 'tiny', 'cold', 'darkness']) Game.applyCard(card(id), rival);
+check('Immunity card: blocks every sabotage for the rest of the game', Object.keys(player.effects).join() === 'immunity');
+quietStart();
+const foreverPlain = Game.greenZone(player, 0, 0);
+Game.applyCard(card('greenforever'), player);
+run(60);
+const foreverZone = Game.greenZone(player, 0, 0);
+check('Green Forever: the green window is doubled for the rest of the game',
+    Math.abs((foreverZone.hi - foreverZone.lo) / (foreverPlain.hi - foreverPlain.lo) - 2) < 0.01);
+quietStart();
+Game.applyCard(card('jackpot'), player);
+Math.random = () => 0.1; playerShot(true); Math.random = realRandom;
+const jackpotScore = player.score;
+Math.random = () => 0.9; playerShot(true); Math.random = realRandom;
+check('Jackpot: a lucky make is worth x5', jackpotScore === 10 && player.score === 10 + 3, `scores ${jackpotScore}, ${player.score}`);
+quietStart();
+Game.applyCard(card('ref'), player);
+check('Ref card: held until regulation ends, 10 seconds', PowerUps.has(player, 'ref') && PowerUps.power(player, 'ref') === 10);
+quietStart();
+Game.applyCard(card('insurance'), player);
+playerShot(false);
+check('Insurance: a miss is worth +2', player.score === 2 && player.streak === 0);
+quietStart();
+Game.applyCard(card('hurricane'), player);
+check('Hurricane: extreme wind and rain on their court only', Game.windFor(rival)[0] > 1 && Game.slipFor(rival) > 0.05 &&
+    Game.windFor(player)[0] === 0 && Game.slipFor(player) === 0);
+quietStart();
+Game.applyCard(card('brick'), rival);           // on you
+Game.applyCard(card('magnet'), player);
+run(0.1);
+Game.shoot(goodPower(player), 0, 0); run(4);
+check('Brick Wall: nothing goes in (not even with Rim Magnet)', player.attempts === 1 && player.made === 0);
+run(1);
+Game.shoot(goodPower(player), 0, 0); run(4);
+check('...for 5 seconds', player.made === 1);
+quietStart();
+Game.applyCard(card('permafrost'), rival);
+for (let i = 0; i < 7; i++) playerShot(true);
+run(60);
+check('Permafrost: you never heat up', player.streak === 7 && Game.heatTier(player) === null && Game.pointsFor(player, 2, {}, 3) === 2);
+quietStart();
+Game.applyCard(card('darkness'), player);
+check('Total Darkness: their screen goes black for 10 seconds', Game.viewLooks(rival).includes('darkness') && Game.viewLooks(player).length === 0);
+quietStart();
+player.streak = 1; rival.streak = 5;
+Game.applyCard(card('thief'), player);
+check('Streak Thief: you take their streak and theirs is gone', player.streak === 5 && rival.streak === 0);
+function timeToLand() {
+    Game.shoot(goodPower(player), 0, 0);
+    let t = 0;
+    // run until the shot has counted
+    while (player.queue.length && t < 10) { run(1 / 60); t += 1 / 60; }
+    return t;
+}
+quietStart();
+const normalFlight = timeToLand();
+quietStart();
+Game.applyCard(card('slowmo'), rival);          // on you
+const slowFlight = timeToLand();
+check('Slow Motion: your balls fly at half speed', slowFlight > normalFlight * 1.8, `${normalFlight.toFixed(2)} s -> ${slowFlight.toFixed(2)} s`);
+check('...and your crosshair moves at half speed', Game.meterMods(player).aimSpeed === 0.5 && Game.meterMods(rival).aimSpeed === 1);
+quietStart();
+Game.applyCard(card('reverse'), player);
+check('Reverse: their controls are upside down for 20 seconds', Game.meterMods(rival).reverse && !Game.meterMods(player).reverse && rival.effects.reverse.left === 20);
+quietStart();
+for (const id of ['guide', 'bigrim', 'shield']) Game.applyCard(card(id), rival);
+Game.applyCard(card('wipeout'), player);
+check('Wipeout card: removes all their power-ups (a Shield blocks it first)', Object.keys(rival.effects).join() === 'guide,bigrim');
+Game.applyCard(card('wipeout'), player);
+check('...the next one clears them all', Object.keys(rival.effects).length === 0);
+quietStart({ length: 30 });
+Game.applyCard(card('shotclock'), player);
+check('Shot Clock card: 15 seconds off the end of their clock', rival.clockCut === 15 && player.clockCut === 0);
+Game.applyCard(card('double'), player);
+Game.applyCard(card('shotclock'), player);
+check('...30 with Double', rival.clockCut === 15 + 30);
+
 
 quietStart();
 state.moneyRack = 10;
@@ -334,8 +811,8 @@ run(1);
 check('the clock is frozen during a pick', state.timeLeft === clock);
 check('a pick shows one buff and one sabotage', state.pick.buff.side === 'buff' && state.pick.sabotage.side === 'sabotage');
 let waited = 1;
-while (state.mode === 'picking' && waited < 20) { Game.update(1 / 60); waited += 1 / 60; }
-check('the pick ends after 5 seconds at most', state.mode === 'playing' && state.pick === null && waited < 5.1,
+while (state.mode === 'picking' && waited < 30) { Game.update(1 / 60); waited += 1 / 60; }
+check('the pick ends after 15 seconds at most', state.mode === 'playing' && state.pick === null && waited < 15.1 && waited > 5.1,
     'ended after at most ' + waited.toFixed(1) + ' s');
 check('skipping a pick gives no card, but a bonus for the next pick',
     Object.keys(player.effects).length === 0 && player.streak === 2 && player.skippedLast === true);
@@ -438,9 +915,42 @@ run(4);
 check('overtime cards are the rarest that exist (legendary until mythics are designed)',
     state.pick.buff.rarity === 'legendary' && state.pick.sabotage.rarity === 'legendary');
 Game.choosePick('buff');
-run(100);       // 60 s of overtime plus another pick and a possible Time Freeze
+run(100);       // 60 s of overtime plus another pick and a possible Ref
 // the test rival never shoots, so overtime ends tied
 check('still tied after overtime ends as a tie game', state.mode === 'gameover' && state.result === 'tie');
+
+// ---------- Each player's own clock end (for Shot Clock and Ref) ----------
+Game.start({ freeSpots: true, rival: noCards, length: 30 });
+state.nextPickAt = Infinity; state.pickNumber = 99;
+player.clockCut = 15;               // what the Shot Clock card does
+run(10);
+check('with 15 s cut off your clock you can still shoot before then', Game.canShoot(player) && Game.timeLeftFor(player) > 4);
+run(6);                             // 14 s left on the shared clock
+check('...then you stop 15 s early while the opponent keeps going', !Game.canShoot(player) && Game.canShoot(rival) &&
+    Game.timeLeftFor(player) === 0 && state.timeLeft > 13 && !state.buzzer);
+const triesBefore = player.attempts;
+Game.shoot(goodPower(player), 0, 0);
+check('...a shot after your clock ran out does nothing', player.attempts === triesBefore);
+run(15);
+check('...and the game still ends at the shared buzzer', state.mode === 'picking' && state.overtime && player.clockCut === 0,
+    'mode ' + state.mode);
+
+function refGame(you, them, extra) {
+    Game.start({ freeSpots: true, rival: noCards, length: 5 });
+    state.nextPickAt = Infinity; state.pickNumber = 99;
+    player.score = you; rival.score = them;
+    player.effects.ref = { level: 1, left: 0, power: 10 };      // what the Ref card gives
+    run(5.1);
+    const during = state.refLeft > 9 && state.refShooter === player && Game.canShoot(player) && !Game.canShoot(rival) &&
+        !state.buzzer && !state.overtime && state.mode === 'playing';
+    player.score += extra;              // points scored during the Ref's seconds
+    run(10.5);
+    return during;
+}
+check('Ref: when regulation ends, its owner gets 10 seconds alone', refGame(20, 15, 0));
+check('...the overtime check comes after it: still within 10, overtime', state.overtime && state.mode === 'picking');
+refGame(20, 15, 6);
+check('...more than 10 ahead after the Ref: the game ends with no overtime', state.mode === 'gameover' && !state.overtime && state.result === 'win');
 
 // ---------- Courts ----------
 // Total width of the scoring power window over all 5 spots (bigger = easier)
@@ -531,7 +1041,7 @@ run(170); const lateWind = Math.abs(state.wind[0]);
 check('Boardwalk boss: the wind gets stronger over time', lateWind > earlyWind * 1.3, `${earlyWind.toFixed(2)} -> ${lateWind.toFixed(2)}`);
 Game.start({ freeSpots: true, rival: { name: 'Boss', accuracy: 0, pace: 999, maxRarity: 'legendary' }, twist: 'sabotageEveryPick', court: 'home', length: 600 });
 let bossSabotages = 0;
-Game.on((name, data) => { if (name === 'powerup' && data.user === rival && data.card.side === 'sabotage') bossSabotages++; });
+Game.on((name, data) => { if ((name === 'powerup' || name === 'blocked') && data.user === rival && data.card.side === 'sabotage') bossSabotages++; });    // (a Shield may block one)
 for (let i = 0; i < 6; i++) { Game.forcePick(); Game.choosePick('buff'); }
 check('final boss uses a sabotage every pick', bossSabotages === 6, bossSabotages + ' of 6');
 Game.setCourt('home');
@@ -552,7 +1062,7 @@ check('two-player: the early pick comes at either player\'s 2nd make', state.mod
 Game.choosePick('buff', player);
 check('two-player: the game waits until both players have picked', state.mode === 'picking');
 Game.choosePick('sabotage', player);
-check('two-player: a player cannot pick twice', state.pick.chosen.player === 'buff');
+check('two-player: a player cannot pick twice', state.pick.chosen.player.join() === 'buff');
 Game.choosePick('buff', rival);
 check('two-player: play resumes when both have picked', state.mode === 'playing');
 let multiOdds = true;
@@ -560,7 +1070,7 @@ for (let i = 0; i < 4; i++) {
     Game.start({ freeSpots: true, twoPlayer: true, court: 'home', length: 180 });
     Game.forcePick();
     if (state.pick.row !== PowerUps.ODDS.picks[0]) multiOdds = false;
-    run(6);         // nobody picks: after 5 seconds both players skip
+    run(16);        // nobody picks: after 15 seconds both players skip
     if (state.mode !== 'playing' || !player.skippedLast || !rival.skippedLast) multiOdds = false;
     if (Object.keys(player.effects).length || Object.keys(rival.effects).length) multiOdds = false;
 }
@@ -568,7 +1078,7 @@ check('two-player uses the same odds table; when the timer runs out both players
 Game.start({ freeSpots: true, twoPlayer: true, court: 'home', length: 180 });
 Game.forcePick();
 Game.choosePick('buff', player);
-run(6);
+run(16);
 check('two-player: one player can pick while the other skips', state.mode === 'playing' && !player.skippedLast && rival.skippedLast);
 Game.start({ freeSpots: true, rival: noCards, court: 'home', length: 60 });
 check('a normal match after two-player has an AI rival again', !state.twoPlayer && rival.ai !== null && player.name === 'You');
@@ -694,7 +1204,6 @@ fanStart(); state.fans = 0.99; playerShot(true);
 playerShot(false);
 check('a miss ends the crowd On Fire', !player.crowdFire && Game.heatTier(player) === null);
 fanStart(); state.fans = 0.99; playerShot(true);
-Game.applyCard(PowerUps.byId('hothand'), rival);   // rival to 3...
 rival.streak = 3;
 Game.throwBall(rival, Game.makeWindow(rival, rival.spot, 0, 0).best, 0, 0, 0); run(3);
 check('the opponent catching fire ends it too', rival.streak === 4 && !player.crowdFire);
@@ -712,7 +1221,7 @@ quietStart();
 player.spot = 1;                                   // a corner three...
 player.moneySpot = 1;                              // ...on your money spot...
 player.streak = 7;                                 // ...in Inferno...
-player.effects.golden = { level: 1, left: 1 };     // ...with Golden Ball...
+player.effects.doublepts = { level: 1, left: 10 }; // ...with Double Points...
 state.moneyRack = 10;                              // ...during Money Rack
 const uncapped = 3 * 2 + 2;                        // Inferno: 8, then x2 x2 x2 = 64
 Game.throwBall(player, Game.makeWindow(player, 1, 0, 0).best, 0, 0, 0);
@@ -781,7 +1290,7 @@ function tutorialRace(shootEvery, good, cheat) {
     Game.start({ court: 'ymca', rival: { name: 'Coach', accuracy: 0.25, pace: 4.0, maxRarity: null }, twist: 'tutorialRace' });
     const out = { reachedOvertime: false, mythic: false, gapAtBuzzer: null };
     let timer = 0, guard = 0;
-    while (state.mode !== 'gameover' && guard++ < 60 * 400) {
+    while (state.mode !== 'gameover' && guard++ < 60 * 800) {      // (unanswered picks wait 15 s each)
         if (state.mode === 'playing' && !state.buzzer) {
             timer -= 1 / 60;
             const shooting = state.overtime ? 1 : shootEvery;
@@ -825,7 +1334,7 @@ Game.setCourt('home');
 // A whole 3-minute match against the Medium rival, with picks
 Game.start({ freeSpots: true, rival: Game.RIVALS.Medium, length: 180 });
 let shotTimer = 0, guard = 0;
-while (state.mode !== 'gameover' && guard++ < 60 * 400) {
+while (state.mode !== 'gameover' && guard++ < 60 * 800) {      // (unanswered picks wait 15 s each)
     shotTimer -= 1 / 60;
     if (state.mode === 'playing' && !state.buzzer && shotTimer <= 0) {
         Game.throwBall(player, Math.random() < 0.5 ? goodPower(player) : 20, 0, 0, 0);

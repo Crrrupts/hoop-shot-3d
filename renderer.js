@@ -515,7 +515,7 @@
         transform(translate(0, -0.01, rimBack - plateLength / 2));
         drawBox(0.12, 0.02, plateLength);
         popMatrix();
-        // the rim itself (Wide Rim / Tiny Rim power-ups scale it)
+        // the rim itself (the rim power-ups scale it)
         pushMatrix();
         transform(scalem(hoop.rimScale, 1, hoop.rimScale));
         drawMesh(meshes.torus);
@@ -523,6 +523,14 @@
             // outdoor double rim: a second ring just under the first
             transform(translate(0, -0.024, 0));
             drawMesh(meshes.torus);
+        }
+        // Brick Wall power-up: a brick lid over the opening (scaled with the rim)
+        if (hoop.blocked) {
+            setMaterial({ color: [0.62, 0.24, 0.16], specular: [0.05, 0.05, 0.05], shininess: 4 });
+            pushMatrix();
+            transform(translate(0, 0.03, 0));
+            drawBox(Physics.RIM_RADIUS * 2.1, 0.07, Physics.RIM_RADIUS * 2.1);
+            popMatrix();
         }
         popMatrix();
 
@@ -550,7 +558,8 @@
     //                                        -> torso -> head -> hair
     //                                                 -> each arm: upper arm -> forearm -> hand
     // The joint angles come from shooter.js and follow the power bar.
-    function drawShooter(shooter) {
+    // side (optional): stand this many meters to the shooter's right (the Clone power-up)
+    function drawShooter(shooter, side) {
         const pose = Shooter.poseOf(shooter), B = Shooter.BODY, look = Shooter.lookOf(shooter);
         const spot = Game.spotPosition(shooter.spot, shooter);
         const deg = (radians) => radians * 180 / Math.PI;
@@ -573,6 +582,7 @@
         // ROOT: stand on the spot (on a step of the stands in HORSE), turned to face the hoop
         transform(translate(spot[0], Game.groundHeight(shooter), spot[2]));
         transform(rotateY(deg(Shooter.facing(shooter))));
+        if (side) transform(translate(side, 0, 0));
         // HIPS: they drop as the knees bend
         transform(translate(0, pose.hipY, 0));
 
@@ -645,10 +655,11 @@
     }
 
     // Soft dark disc on the floor under a shooter
-    function drawShooterShadow(shooter) {
+    function drawShooterShadow(shooter, side) {
         const spot = Game.spotPosition(shooter.spot, shooter);
         pushMatrix();
-        transform(translate(spot[0], Game.groundHeight(shooter) + 0.011, spot[2]));
+        transform(translate(spot[0], Game.groundHeight(shooter) + 0.011, spot[2]));     // (HORSE: up in the stands)
+        if (side) { transform(rotateY(Shooter.facing(shooter) * 180 / Math.PI)); transform(translate(side, 0, 0)); }
         transform(scalem(0.42, 1, 0.42));
         setMaterial({ color: [0, 0, 0], unlit: true, alpha: 0.55, texture: softTextures.disc, soft: true });
         drawMesh(meshes.disc);
@@ -954,6 +965,52 @@
         }
     }
 
+    // ---------- Storms from weather cards (one player's court only) ----------
+    // Rainstorm, Crosswind, Thunderstorm and Hurricane hit one player. Their
+    // rain and blowing dust are drawn only in that player's view (view.storm,
+    // from Game.stormFor): { rain, wind } with rain in the same units as a
+    // court's slip and wind in m/s^2. The drops are shared by every view;
+    // each view slants and shifts them by its own wind.
+    const STORM_DROPS = 700;
+    const stormPoints = new Float32Array(STORM_DROPS * 3);
+    for (let i = 0; i < STORM_DROPS; i++) {
+        stormPoints[i * 3] = WEATHER_BOX.x0 + Math.random() * (WEATHER_BOX.x1 - WEATHER_BOX.x0);
+        stormPoints[i * 3 + 1] = Math.random() * WEATHER_BOX.top;
+        stormPoints[i * 3 + 2] = WEATHER_BOX.z0 + Math.random() * (WEATHER_BOX.z1 - WEATHER_BOX.z0);
+    }
+    function updateStorm(dt) {
+        for (let i = 0; i < STORM_DROPS; i++) {
+            stormPoints[i * 3 + 1] -= 11 * dt;
+            if (stormPoints[i * 3 + 1] < 0) stormPoints[i * 3 + 1] += WEATHER_BOX.top;
+        }
+    }
+    function drawStorm(storm, time) {
+        if (!storm || (!storm.rain && !storm.wind)) return;
+        const width = WEATHER_BOX.x1 - WEATHER_BOX.x0;
+        const wrap = (x) => WEATHER_BOX.x0 + ((((x - WEATHER_BOX.x0) % width) + width) % width);
+        const shift = storm.wind * 4 * time;            // strong wind blows everything sideways
+        if (storm.rain > 0) {
+            // heavier rain = more drops, and the wind slants them
+            const count = Math.min(STORM_DROPS, Math.round(storm.rain / 0.03 * 450));
+            const slant = (0.6 + storm.wind * 9) * 0.05;
+            const lines = new Float32Array(count * 6);
+            for (let i = 0; i < count; i++) {
+                const x = wrap(stormPoints[i * 3] + shift), y = stormPoints[i * 3 + 1], z = stormPoints[i * 3 + 2];
+                lines.set([x, y, z, x - slant, y + 0.45, z], i * 6);
+            }
+            drawLines(dynamicBuffer, lines, gl.LINES, [0.72, 0.78, 0.9], 0.6);
+        } else {
+            // wind with no rain: blowing dust shows it
+            const count = 220, dust = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                dust[i * 3] = wrap(stormPoints[i * 3] + shift * 1.5);
+                dust[i * 3 + 1] = 0.3 + (stormPoints[i * 3 + 1] % 4);
+                dust[i * 3 + 2] = stormPoints[i * 3 + 2];
+            }
+            drawDots(dust, 0.04, [0.9, 0.86, 0.75], 0.7, 1);
+        }
+    }
+
     // ---------- One view of the scene ----------
     // Draws everything from one camera into one rectangle of the canvas.
     // rect = { x, y, width, height } in canvas pixels (y measured from the bottom).
@@ -1005,7 +1062,8 @@
         for (const hoop of scene.hoops) drawHoop(hoop, time);
         for (const ball of scene.balls) drawBall(ball);
         drawShooter(scene.state.player);
-        drawShooter(scene.state.rival);
+        if (viewClone) drawShooter(viewClone, Game.SETTINGS.cloneSide);         // Clone: only in its owner's view
+        if (!scene.state.contest) drawShooter(scene.state.rival);     // (the 3-Point Contest: one shooter on the court)
 
         // 4. see-through things last, without writing depth
         gl.enable(gl.BLEND);
@@ -1015,8 +1073,10 @@
         drawMarker();
         for (const ball of scene.balls) drawShadow(ball);
         drawShooterShadow(scene.state.player);
+        if (viewClone) drawShooterShadow(viewClone, Game.SETTINGS.cloneSide);
         drawShooterShadow(scene.state.rival);
         drawWeather(wind);
+        drawStorm(viewStorm, time);     // weather cards on this view's player
         drawEffects();
         gl.depthMask(true);
         gl.disable(gl.BLEND);
@@ -1028,6 +1088,8 @@
     let lastView = mat4(), lastProjection = mat4();
     const screens = [];                         // for each view: its matrices and rectangle
     const fogAmounts = [0, 0];
+    let viewStorm = null;                       // the storm (weather cards) of the view being drawn
+    let viewClone = null;                       // the shooter whose Clone stands in the view being drawn
     function timesPoint(m, p) {                 // 4x4 matrix times a point [x, y, z, w]
         return m.map((row) => row[0] * p[0] + row[1] * p[1] + row[2] * p[2] + row[3] * p[3]);
     }
@@ -1071,7 +1133,7 @@
         for (const hoop of scene.hoops) drawHoop(hoop, time);
         for (const ball of scene.balls) drawBall(ball);
         drawShooter(scene.state.player);
-        drawShooter(scene.state.rival);
+        if (!scene.state.contest) drawShooter(scene.state.rival);     // (the 3-Point Contest: one shooter on the court)
         gl.frontFace(frontWinding());
         gl.disable(gl.BLEND);
         gl.uniform1f(uniform.uFade, 1);
@@ -1118,6 +1180,7 @@
         if (scene.state.mode !== 'picking') {
             hoopAnims.forEach((anim) => { for (const key in anim) stepSpring(anim[key], dt); });
             updateWeather(dt, scene.state.wind[0], time);
+            updateStorm(dt);
         }
 
         gl.disable(gl.SCISSOR_TEST);
@@ -1130,6 +1193,8 @@
             const rect = rectFor(view.rect);
             // a view can draw its own balls (an instant replay draws only the replay ball)
             const viewScene = view.balls ? Object.assign({}, scene, { balls: view.balls }) : scene;
+            viewStorm = view.storm || null;
+            viewClone = view.clone || null;
             drawView(viewScene, view.camera, rect,
                 view.blackout ? blackoutLighting(view.hoopX) : lighting, fogAmounts[i] * 0.16, time, !!view.mirror);
             screens[i] = { view: lastView, projection: lastProjection, rect: rect };

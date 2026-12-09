@@ -48,8 +48,9 @@ const Physics = (function () {
         return {
             base: [x, 0, z],            // where the hoop normally stands
             offset: [0, 0, 0],          // Moving Hoop power-up slides the whole hoop by this
-            rimScale: 1,                // Wide Rim / Tiny Rim power-ups change the rim size
+            rimScale: 1,                // rim power-ups (Bigger Rim, Big Rim, Tiny Rim) change the rim size
             slippery: false,            // Slippery Ball power-up: wild bounces off the rim
+            blocked: false,             // Brick Wall power-up: a lid over the rim, nothing goes in
             // Court rules (see courts.js):
             rimBounce: RESTITUTION.rim, // lower = a soft, forgiving rim; higher = a stiff rim
             rimThickness: 1,            // outdoor double rims are thicker
@@ -234,6 +235,19 @@ const Physics = (function () {
         return true;
     }
 
+    // Brick Wall: while the hoop is blocked, a ball dropping onto the rim's
+    // opening bounces back up off a lid instead of going through
+    function collideLid(ball, prevY) {
+        if (!ball.hoop.blocked) return;
+        const c = rimCenter(ball.hoop), top = c[1] + BALL_RADIUS;
+        if (!(prevY >= top && ball.pos[1] < top && ball.vel[1] < 0)) return;
+        const dx = ball.pos[0] - c[0], dz = ball.pos[2] - c[2];
+        if (Math.sqrt(dx * dx + dz * dz) > rimRadius(ball.hoop) + BALL_RADIUS * 0.5) return;
+        ball.pos[1] = top;
+        ball.vel[1] = -ball.vel[1] * 0.45;
+        ball.bricked = true;            // (game.js: Rim Magnet cannot save it)
+    }
+
     // A basket counts when the ball's center crosses the rim plane going down
     // while inside the rim circle (plan, advanced feature 1).
     function checkBasket(ball, prevY) {
@@ -277,6 +291,7 @@ const Physics = (function () {
         }
         for (let i = 0; i < 3; i++) ball.pos[i] += ball.vel[i] * dt;
 
+        collideLid(ball, prevY);
         if (collideRim(ball)) ball.touchedRim = true;
         if (collideBox(ball, BOARD, RESTITUTION.board, 'board', GRIP.board)) ball.touchedBoard = true;
         collideBox(ball, POLE, RESTITUTION.pole, 'pole');
@@ -326,6 +341,7 @@ const Physics = (function () {
         ball.touchedBoard = false;
         ball.touchedWall = false;
         ball.rimTime = 0;
+        ball.bricked = false;
         ball.accumulator = 0;
     }
 

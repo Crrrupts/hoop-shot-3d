@@ -105,10 +105,10 @@ check('a challenge-code game does not go on the leaderboards', Leaderboards.reco
 // ---------- Match modifier ----------
 const counts = [0, 0, 0, 0];
 for (let i = 0; i < 20000; i++) counts[Modifiers.rollShowAt(Math.random) - 1]++;
-check('the modifier shows up at pick 1/2/3/4 about 15/20/50/15% of the time',
-    [15, 20, 50, 15].every((p, i) => Math.abs(counts[i] / 200 - p) < 1.5), counts.map((n) => (n / 200).toFixed(1) + '%').join(' '));
-check('there is exactly one modifier, a clearly labelled placeholder', Modifiers.LIST.length === 1 && Modifiers.LIST[0].placeholder &&
-    /PLACEHOLDER/.test(Modifiers.LIST[0].text));
+check('the modifier shows up at pick 1/2/3/4 about 15/50/20/15% of the time (most likely the 2nd)',
+    [15, 50, 20, 15].every((p, i) => Math.abs(counts[i] / 200 - p) < 1.5), counts.map((n) => (n / 200).toFixed(1) + '%').join(' '));
+check('there are 10 modifiers, each with a name and short text', Modifiers.LIST.length === 10 && !Modifiers.LIST.some((m) => m.placeholder) &&
+    Modifiers.LIST.every((m) => m.id && m.name && m.text && m.text.length <= 80));
 function modifierRun(options) {
     Game.start(Object.assign({ freeSpots: true, rival: quietRival, court: 'home' }, options));
     const at = state.modifierAt, seen = [];
@@ -117,7 +117,10 @@ function modifierRun(options) {
     for (let i = 1; i <= 6; i++) {
         Game.forcePick();
         seen.push(state.modifier ? 'M' : '-');
-        if (state.twoPlayer) { Game.choosePick('buff', player); Game.choosePick('buff', rival); } else Game.choosePick('buff');
+        // (the Double modifier asks for a second card)
+        for (const slot of ['buff', 'sabotage']) {
+            if (state.twoPlayer) { Game.choosePick(slot, player); Game.choosePick(slot, rival); } else Game.choosePick(slot);
+        }
     }
     return { at, seen: seen.join(''), events };
 }
@@ -134,6 +137,7 @@ check('a new match starts with no modifier showing', (Game.start({ mode: 'quick'
 
 // ---------- Post-game stats record ----------
 Game.start({ mode: 'quick', freeSpots: true, rival: quietRival, court: 'home', seed: 5 });
+state.modifierAt = 0;           // (no modifier: Double would ask for two cards)
 Game.forcePick(); const firstCard = state.pick.buff; Game.choosePick('buff');
 Game.forcePick(); Game.choosePick('skip');
 Game.forcePick(); const thirdCard = state.pick.sabotage; Game.choosePick('sabotage');

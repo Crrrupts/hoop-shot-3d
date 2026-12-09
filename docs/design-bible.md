@@ -1,6 +1,6 @@
 # Hoop Shot 3D — Design Bible
 
-Exported Nov 11, 2026 from the live doc: https://claude.ai/artifact/PtSqWJ1oB9T9DCjnBMMoy2. This repo copy was updated on Nov 12, 2026 to match the code on `main`: rule numbers were corrected, and the table below says what is built and what is still only an idea. Newer decisions are in [next-steps.md](next-steps.md), which wins where the two disagree.
+Exported Nov 11, 2026 from the live doc: https://claude.ai/artifact/PtSqWJ1oB9T9DCjnBMMoy2. This repo copy was updated on Nov 12, 2026 to match the code on `main` (and again on Dec 9 for power-ups v2, online play, Settings, sound and the 3-Point Contest): rule numbers were corrected, and the table below says what is built and what is still only an idea. Newer decisions are in [next-steps.md](next-steps.md), which wins where the two disagree.
 
 ## What is built
 
@@ -22,12 +22,15 @@ Everything in this doc is a design. This table is the truth about the game on `m
 | Leaderboards | Local Quick Match boards per court and difficulty (high score and best combo) and a high-score board per campaign stage, top 10 with name and date | A shared online board |
 | Daily challenge and challenge codes | Date-based court, difficulty and power-up seed with a daily board; shareable codes with a score to beat | Shared online daily board |
 | Instant replay and post-game stats | Slow-motion replays of buzzer-beaters, late game-winners and swished corner threes; shot chart, %, best streak, power-ups used | Replays of the shooter's motion |
-| Match modifier | The third roll: secret pick, third reel, on-screen text, one placeholder | The real modifiers (Justin), weekly modifiers |
+| Match modifier | The third roll with Justin's 10 modifiers (docs/powerups-v2.md), shown between the two card rolls, most often at pick 2; also in online matches | Weekly modifiers |
 | Sandbox | Everything listed in the Sandbox section | |
-| Multiplayer | Two players on one computer, split screen | Online play |
-| Power-ups | The 21 cards in the list below, plus a Placeholder Mythic used only in the tutorial race | Mythic cards (overtime cards are legendary until they are designed) |
-| Sound | Placeholder sounds made in code for every event (`audio.js`); real files dropped in `sounds/` replace them | Recorded sounds, announcer lines, music, crowd chants |
-| Playable link | A private preview artifact | GitHub Pages (needs the repo setting turned on) |
+| Multiplayer | Co-op (two players on one computer, split screen), Local multiplayer (two computers with a room code) and Online multiplayer (Find a match with a stranger), with power-ups, modifiers and rematch online | Tournaments (greyed out: coming soon); phones and tablets online; gold or XP from online matches |
+| Power-ups | Justin's 80 cards from docs/powerups-v2.md (10 boosts and 10 sabotages per rarity, common to legendary), plus a Placeholder Mythic used only in the tutorial race | Mythic cards: on hold until the full set is designed (overtime cards are legendary until then) |
+| Sound | Real recordings for every sound (CC0 / CC-BY, credited in the README), menu music, a ticking clock and tense music in the last 10 seconds, volume sliders in Settings | Match music track, announcer lines, crowd chants |
+| Playable link | GitHub Pages: https://crrrupts.github.io/hoop-shot-3d/ (updates on every push to `main`) | |
+| Settings | A Settings screen (the Menu basketball): volume, difficulty, mouse sensitivity, camera, vibration, screen shake, FPS counter, fullscreen, controls list | |
+| Minigames | The 3-Point Contest: a contest of 6 (1 to 6 people and AI shooters), round 1 and a final, a champion screen, its own leaderboard | More minigames |
+| Home screen | The modes laid out on a half court | |
 
 ## Graded requirements come first
 
@@ -279,7 +282,7 @@ A power-up pick comes every 20–30 seconds: the game pauses and you choose one 
 
 1. Every 20–30 seconds (or at your 2nd make, for the first pick) the clock freezes and two cards spin up, slot-machine style, before landing on their rarity.
 2. The left card is a **buff** for you; the right card is a **sabotage** for your opponent.
-3. You have 5 seconds to choose. If you do not, you get no card, but your next pick uses the better "after a skip" odds.
+3. You have 15 seconds to choose. If you do not, you get no card, but your next pick uses the better "after a skip" odds.
 4. Picking a power-up you already have levels it up (stronger or longer), like Archero.
 5. The clock restarts.
 
@@ -319,7 +322,7 @@ A power-up pick comes every 20–30 seconds: the game pauses and you choose one 
 
 ## Power-up list
 
-These 21 cards are all in the game. They are starting ideas to build on, not a final list. Mark each one Keep / Maybe / Cut in the live doc, then add your own and we'll balance them together.
+**Replaced on 12/9 by Justin's power-ups v2: the 80 cards in the game now are listed in docs/powerups-v2.md.** The table below is the first set of 21, kept for history; some of these cards are still in the game (marked "in game now" in powerups-v2.md), and Glass Cleaner, Hot Hand, Wide Rim, Extinguisher, Time Freeze and Moneyball were cut.
 
 | Name | Side | Rarity | Effect |
 | --- | --- | --- | --- |

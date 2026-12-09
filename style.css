@@ -102,14 +102,6 @@ body {
     background: #3498db;
 }
 
-#controls-bar {
-    margin-top: 8px;
-    width: 800px;
-    display: flex;
-    justify-content: center;
-    gap: 20px;
-    align-items: center;
-}
 
 /* Full screen menu overlay */
 #menu-overlay {
@@ -984,6 +976,8 @@ table.board td.empty { color: #888; text-align: center; font-style: italic; }
 
 /* ---------- Match modifier ---------- */
 #modifier-reel {
+    flex-direction: column;
+    justify-content: center;
     display: none;
     position: absolute;
     top: 52px;
@@ -1143,3 +1137,678 @@ body.replaying-small #rival-view-label { display: none; }
 #horse-keys { margin: 8px auto; border-collapse: collapse; font-size: 14px; }
 #horse-keys td { padding: 3px 10px; text-align: left; }
 #horse-keys td:first-child { color: #bbb; }
+/* ---------- Screen sabotages over one player's view (ui.js setViewEffects) ----------
+   #view-fx-0 covers your view (the left half in two-player), #view-fx-1 the
+   right half (two-player only). Each card's look class shows one effect.
+   They sit under the crosshair (z-index 5) so you can always aim. */
+.view-fx {
+    display: none;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 800px;
+    height: 600px;
+    pointer-events: none;
+    z-index: 3;
+}
+.view-fx[class*=" "] { display: block; }        /* shown once it has any look class */
+.two-player #view-fx-0 { width: 399px; }
+#view-fx-1 { left: 401px; width: 399px; }
+#ui-layer:not(.two-player) #view-fx-1 { display: none; }
+
+/* Flashlight (common sabotage): a bright beam sweeping across the view */
+.view-fx.flashlight::before {
+    content: '';
+    position: absolute;
+    left: -30%;
+    top: -30%;
+    width: 160%;
+    height: 160%;
+    background: radial-gradient(circle at 50% 50%, rgba(255, 255, 240, 0.97) 0, rgba(255, 255, 220, 0.85) 9%, rgba(255, 255, 210, 0.25) 22%, transparent 34%);
+    animation: flashlight-sweep 2.4s ease-in-out infinite alternate;
+}
+@keyframes flashlight-sweep {
+    0%   { transform: translate(-18%, -8%); }
+    50%  { transform: translate(6%, 10%); }
+    100% { transform: translate(18%, -6%); }
+}
+
+/* Thunderstorm (epic sabotage): white lightning flashes now and then */
+.view-fx.lightning::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(235, 240, 255, 0.9);
+    opacity: 0;
+    animation: lightning-flash 3.7s linear infinite;
+}
+@keyframes lightning-flash {
+    0%, 60%, 100% { opacity: 0; }
+    61% { opacity: 0.85; }
+    63% { opacity: 0.1; }
+    65% { opacity: 0.7; }
+    70% { opacity: 0; }
+    88% { opacity: 0; }
+    89% { opacity: 0.6; }
+    92% { opacity: 0; }
+}
+
+/* Extra marks on the power meters (Game.meterBands): Tricky's fake green
+   windows look exactly like the real one; White Window's bands are white */
+.meter-band {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    box-sizing: border-box;
+    z-index: 2;
+}
+.meter-band.fake {
+    background: rgba(95, 211, 141, 0.55);
+    border-top: 2px solid #5fd38d;
+    border-bottom: 2px solid #5fd38d;
+}
+.meter-band.white { background: rgba(255, 255, 255, 0.6); }
+
+/* Freeze Out (epic sabotage): the meter is iced over and its bar does not move */
+#power-bar-bg.frozen, #power-bar-bg-2.frozen {
+    border-color: #9fd8ff;
+    box-shadow: 0 0 10px #9fd8ff, inset 0 0 12px rgba(160, 215, 255, 0.8);
+}
+
+/* Reverse (legendary sabotage): the meter is upside down */
+#power-bar-bg.reversed, #power-bar-bg-2.reversed { transform: scaleY(-1); border-color: #c58bff; }
+
+/* Total Darkness (legendary sabotage): black except the crosshair (z-index 5) */
+.view-fx.darkness { background: rgba(0, 0, 0, 0.98); }
+
+/* Slow Motion (legendary sabotage): a dreamy blue tint with dark edges */
+.view-fx.slowmo {
+    background: radial-gradient(ellipse at center, rgba(90, 120, 200, 0.12) 40%, rgba(10, 20, 60, 0.55) 100%);
+}
+
+/* The Double match modifier: four cards to pick from */
+#pick-cards.four { gap: 14px; }
+#pick-cards.four .pick-card { width: 172px; height: 270px; padding: 12px; gap: 8px; }
+#pick-cards.four .pick-name { font-size: 20px; }
+#pick-cards.four .pick-text { font-size: 13px; }
+.pick2-cards.four { flex-wrap: wrap; width: 310px; justify-content: center; gap: 8px; }
+.pick2-cards.four .pick-card.small { box-sizing: border-box; width: 150px; height: 180px; padding: 6px; gap: 3px; }
+.pick2-cards.four .pick-card.small .pick-name { font-size: 15px; margin-top: 2px; }
+.pick2-cards.four .pick-card.small .pick-text { font-size: 11px; }
+
+/* The Take a Chance match modifier: reroll buttons, and a card lost to a reroll */
+#pick-rerolls { display: flex; gap: 14px; margin-top: 12px; }
+#pick-rerolls button { padding: 6px 14px; font-size: 14px; cursor: pointer; }
+#pick-rerolls button:disabled { opacity: 0.35; cursor: default; }
+.pick-card.lost { filter: grayscale(1); opacity: 0.45; }
+
+/* The modifier reveal between the two card rolls (ui.js moves it into the pick screen) */
+#pick-cards.reveal { align-items: center; gap: 16px; }
+#pick-cards.reveal .pick-card { width: 210px; }
+#pick-cards #modifier-reel, #pick2-sides #modifier-reel {
+    position: static;
+    transform: none;
+    box-sizing: border-box;
+    width: 230px;
+    min-height: 190px;
+    gap: 10px;
+    padding: 14px;
+}
+#pick-cards #modifier-reel-name { font-size: 26px; line-height: 1.1; }
+#pick-cards #modifier-reel-text { font-size: 15px; line-height: 1.35; }
+#pick2-sides.reveal { gap: 10px; align-items: center; }
+#pick2-sides #modifier-reel { width: 140px; padding: 10px 8px; }
+#pick2-sides #modifier-reel-name { font-size: 18px; line-height: 1.1; }
+#pick2-sides #modifier-reel-text { font-size: 12px; line-height: 1.3; }
+/* Double + the reveal: buffs on the left, the modifier in the middle, sabotages on the right */
+#pick-cards.four.reveal { display: grid; grid-template-columns: auto auto auto; gap: 10px 16px; }
+#pick-cards.four.reveal .pick-card { width: 180px; height: 205px; }
+#pick-cards.four.reveal #pick-buff { grid-area: 1 / 1; }
+#pick-cards.four.reveal #pick-buff2 { grid-area: 2 / 1; }
+#pick-cards.four.reveal #pick-sabotage { grid-area: 1 / 3; }
+#pick-cards.four.reveal #pick-sabotage2 { grid-area: 2 / 3; }
+#pick-cards.four.reveal #modifier-reel { grid-area: 1 / 2 / 3 / 3; align-self: center; }
+
+/* ---------- Home screen: a half court seen from above ----------
+   Colors: arena night #101826, ball orange #EF7D2D, court line white,
+   hardwood #D9A066, scoreboard amber #FFC233 (gold), steel #8FA3BF.
+   Buttons sit on the court's own marks: the paint and the 5 shooting spots. */
+#screen-main {
+    position: relative;
+    width: 800px;
+    height: 600px;
+    max-height: none;
+    overflow: hidden;
+    display: none;
+    /* maple planks, dimmed so the white lines and text stand out */
+    background:
+        linear-gradient(rgba(16, 24, 38, 0.38), rgba(16, 24, 38, 0.58)),
+        repeating-linear-gradient(90deg, #d9a066 0 46px, #c98f57 46px 48px, #dfa970 48px 94px, #c58a50 94px 96px);
+}
+#screen-main .court { position: absolute; inset: 0; width: 800px; height: 600px; }
+#screen-main .court .line {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 4;
+    stroke-opacity: 0.85;
+    stroke-dasharray: 100;          /* (each line has pathLength="100") */
+    stroke-dashoffset: 100;
+    animation: court-draw 0.9s ease-out forwards;      /* the one moment: the lines are painted in */
+}
+#screen-main .court .line.thin { stroke-width: 5; stroke-opacity: 1; }
+#screen-main .court .line.dashed { stroke-dasharray: 10 10; stroke-dashoffset: 0; animation: none; stroke-opacity: 0.5; }
+#screen-main .court .lane, #screen-main .court .center { fill: rgba(16, 24, 38, 0.45); }
+#screen-main .court .rim { fill: none; stroke: #ef7d2d; stroke-width: 4; }
+@keyframes court-draw { to { stroke-dashoffset: 0; } }
+
+/* the shooting-spot buttons, centered on their spot */
+#screen-main button.spot {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    width: 172px;
+    padding: 7px 8px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    color: #fff;
+    background: rgba(16, 24, 38, 0.92);
+    border: 3px solid #fff;
+    border-radius: 30px;
+    font-family: system-ui, 'Segoe UI', sans-serif;
+    cursor: pointer;
+    box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+}
+#screen-main button.spot b { font-size: 17px; }
+#screen-main button.spot span { font-size: 12px; color: #c9d4e3; line-height: 1.25; }
+#screen-main button.spot:hover { border-color: #ef7d2d; background: rgba(30, 40, 60, 0.95); }
+#screen-main button.spot:active { transform: translate(-50%, calc(-50% + 3px)); box-shadow: none; }
+/* Campaign: the paint, the main way to play */
+#screen-main button.lane-spot {
+    left: 400px;
+    top: 150px;
+    width: 176px;
+    padding: 14px 12px;
+    background: #ef7d2d;
+    border-color: #fff;
+    border-radius: 10px;
+    box-shadow: 0 5px 0 #a84a12;
+}
+#screen-main button.lane-spot b {
+    font-family: Impact, Haettenschweiler, 'Arial Narrow Bold', 'Franklin Gothic Bold', sans-serif;
+    font-weight: normal;
+    font-size: 34px;
+    letter-spacing: 1px;
+    line-height: 1;
+}
+#screen-main button.lane-spot span { color: #fff; font-size: 13px; }
+#screen-main button.lane-spot:hover { background: #ff8c3a; border-color: #fff; }
+
+/* the title, painted as the center-court logo */
+#screen-main .logo { position: absolute; left: 0; right: 0; top: 476px; text-align: center; pointer-events: none; }
+#screen-main .logo h1 {
+    margin: 0;
+    animation: none;
+    font-family: Impact, Haettenschweiler, 'Arial Narrow Bold', 'Franklin Gothic Bold', sans-serif;
+    font-weight: normal;
+    font-size: 54px;
+    letter-spacing: 2px;
+    line-height: 1;
+    color: #fff;
+    text-shadow: 3px 3px 0 #101826, -1px -1px 0 #101826, 1px -1px 0 #101826, -1px 1px 0 #101826;
+}
+#screen-main .logo p { margin-top: 4px; font-size: 15px; font-weight: bold; color: #fff; text-shadow: 0 1px 2px #101826; }
+#screen-main .controls { position: absolute; left: 0; right: 0; bottom: 8px; margin: 0; font-size: 12px; color: #c9d4e3; }
+
+/* the bench: your collection, quieter than the ways to play */
+#screen-main .bench { position: absolute; bottom: 38px; display: flex; gap: 8px; }
+#screen-main .bench.left { left: 36px; }
+#screen-main .bench.right { right: 36px; }
+#screen-main .bench button {
+    font-size: 15px;
+    font-weight: bold;
+    padding: 7px 16px;
+    color: #fff;
+    background: rgba(16, 24, 38, 0.85);
+    border: 2px solid #8fa3bf;
+    border-radius: 6px;
+    cursor: pointer;
+}
+#screen-main .bench button:hover { border-color: #fff; }
+/* gold: the status tag in the top-left corner */
+#screen-main .gold-line {
+    position: absolute;
+    left: 28px;
+    top: 26px;
+    margin: 0;
+    padding: 3px 12px;
+    color: #ffc233;
+    background: rgba(16, 24, 38, 0.9);
+    border: 2px solid #ffc233;
+    border-radius: 6px;
+    font-size: 15px;
+}
+#screen-main button:focus-visible { outline: 3px solid #ffc233; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+    #screen-main .court .line { animation: none; stroke-dashoffset: 0; }
+}
+
+/* ---------- 3-Point Contest ---------- */
+/* The racks under the race bar: one row per shooter, 5 racks of 5 balls */
+#rack-display { display: none; margin: 2px auto 4px; }
+.contest #rack-display { display: block; }
+.contest #fan-meter, .contest #hype-row, .contest #streak-hint,
+.contest #race-bar, .contest #rival-display, .contest #rival-view { display: none; }    /* no crowd swings or streak bonuses in the contest */
+.rack-row { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 3px 0; }
+.contest .rack-name { display: none; }      /* one shooter per turn: the name is in the score box */
+.rack-name { width: 46px; text-align: right; font-size: 11px; font-weight: bold; color: #ddd; text-shadow: 0 1px 3px #000; }
+.rack { display: flex; gap: 3px; padding: 2px 3px; border-radius: 8px; }
+.rack.money-rack { background: rgba(255, 210, 122, 0.22); }
+.rack-ball {
+    width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box;
+    border: 2px solid rgba(255, 255, 255, 0.75);
+    background: rgba(0, 0, 0, 0.35);
+}
+.rack-ball.money { border-color: #ffd27a; }
+.rack-ball.air { background: #f28c28; }
+.rack-ball.make { background: #3fcf6f; border-color: #3fcf6f; }
+.rack-ball.make.money { background: #ffd27a; border-color: #fff3c4; }
+.rack-ball.miss { background: #3a3a3a; border-color: #666; }
+.rack-ball.next { transform: scale(1.35); box-shadow: 0 0 4px #fff; }
+
+/* The Minigames screen */
+.minigame { text-align: left; max-width: 520px; margin: 0 auto 12px; }
+.minigame h3 { margin: 0 0 6px; }
+.minigame label { display: block; margin: 8px 0; }
+.minigame .big { display: block; margin: 12px auto 0; }
+
+/* ---------- 3-Point Contest: turns, standings and the champion ---------- */
+/* While watching an AI shooter: who it is and a Skip button; no crosshair or meter */
+#contest-watching { display: none; margin: 4px auto 0; font-size: 13px; font-weight: bold; color: #fff3c4; text-shadow: 0 1px 3px #000; }
+.spectating #contest-watching { display: block; }
+#contest-skip-turn { pointer-events: auto; font-size: 12px; padding: 2px 12px; margin-left: 6px; cursor: pointer; }
+.spectating .crosshair, .spectating .aim-dot, .spectating #power-meter-container { display: none !important; }
+
+/* The standings between turns */
+#contest-table { border-collapse: collapse; min-width: 520px; font-size: 15px; }
+#contest-table th { font-size: 12px; color: #bbb; font-weight: normal; padding: 2px 10px; text-align: left; }
+#contest-table td { padding: 5px 10px; text-align: left; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+#contest-table td:first-child { width: 24px; color: #ffd27a; font-weight: bold; text-align: right; }
+#contest-table tr.up td { background: rgba(255, 210, 122, 0.14); }
+#contest-table tr.human td:nth-child(2) { font-weight: bold; }
+#contest-table tr.out td { opacity: 0.45; }
+.you-tag { font-size: 10px; padding: 1px 5px; border-radius: 3px; background: #3fcf6f; color: #10240f; vertical-align: 2px; }
+#contest-note { color: #fff3c4; min-height: 20px; max-width: 600px; }
+#contest-up { font-size: 18px; font-weight: bold; margin-top: 6px; }
+.contest-buttons { display: flex; gap: 10px; align-items: center; justify-content: center; }
+#contest-quit { margin-top: 10px; font-size: 13px !important; opacity: 0.8; }
+
+/* The champion: spotlight rays, confetti, the trophy, the name in gold and the podium */
+#screen-champion {
+    position: relative; overflow: hidden; height: 580px; justify-content: center; gap: 4px; border-radius: 8px;
+    background: radial-gradient(ellipse at 50% 28%, #3a2e14 0%, #171a26 55%, #0e1019 100%);
+}
+#champ-rays {
+    position: absolute; left: 50%; top: 34%; width: 1400px; height: 1400px; margin: -700px 0 0 -700px;
+    background: repeating-conic-gradient(from 0deg, rgba(255, 210, 122, 0.13) 0deg 7deg, transparent 7deg 22deg);
+    -webkit-mask-image: radial-gradient(circle, #000 0, transparent 60%);
+    mask-image: radial-gradient(circle, #000 0, transparent 60%);
+    opacity: 0; pointer-events: none;
+}
+#screen-champion.won #champ-rays { opacity: 1; animation: champ-spin 40s linear infinite; }
+#champ-confetti { position: absolute; inset: 0; pointer-events: none; }
+#champ-confetti i {
+    position: absolute; top: -20px; width: 8px; height: 12px; border-radius: 1px;
+    animation: champ-fall linear infinite;
+}
+#champ-confetti i.ribbon { width: 4px; height: 18px; }
+#champ-trophy { width: 104px; height: 130px; position: relative; animation: champ-drop 0.9s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+#screen-champion.won #champ-trophy { filter: drop-shadow(0 0 18px rgba(255, 210, 122, 0.65)); }
+#screen-champion:not(.won) #champ-trophy { width: 70px; height: 88px; filter: saturate(0.5) brightness(0.8); }
+#champ-kicker { color: #ffd27a; font-size: 15px; letter-spacing: 0.04em; position: relative; }
+#champ-name {
+    position: relative; margin: 0 !important; font-size: 50px; font-weight: 900; line-height: 1.05;
+    background: linear-gradient(180deg, #fff6d6 0%, #ffd27a 45%, #c98d24 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.55));
+    animation: champ-pop 0.7s 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+#screen-champion:not(.won) #champ-name { font-size: 34px; }
+#champ-line { position: relative; color: #e8e2d0; max-width: 560px; }
+#champ-podium { position: relative; display: flex; align-items: flex-end; gap: 6px; margin-top: 12px; }
+#champ-podium .step { width: 150px; display: flex; flex-direction: column; align-items: center; animation: champ-rise 0.6s ease-out both; transform-origin: bottom; }
+.step-name { font-weight: bold; font-size: 14px; }
+.step.human .step-name { color: #7dff9b; }
+.step-score { font-size: 22px; font-weight: 900; margin: 1px 0 3px; }
+.step-block {
+    width: 100%; display: flex; align-items: flex-start; justify-content: center; padding-top: 6px;
+    font-size: 26px; font-weight: 900; color: rgba(0, 0, 0, 0.45); border-radius: 4px 4px 0 0;
+}
+.step-1 .step-block { height: 86px; background: linear-gradient(#ffe08a, #c98d24); }
+.step-2 .step-block { height: 62px; background: linear-gradient(#eef1f5, #9aa3ad); }
+.step-3 .step-block { height: 44px; background: linear-gradient(#e7a56a, #9a5a26); }
+#champ-reward { position: relative; color: #ffd34d; font-weight: bold; min-height: 20px; margin-top: 6px !important; }
+#screen-champion .contest-buttons { position: relative; margin-top: 4px; }
+
+@keyframes champ-spin { to { transform: rotate(360deg); } }
+@keyframes champ-fall { to { transform: translateY(640px) rotate(720deg); } }
+@keyframes champ-drop { from { transform: translateY(-260px) scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes champ-pop { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes champ-rise { from { transform: scaleY(0); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+    #screen-champion.won #champ-rays, #champ-trophy, #champ-name, #champ-podium .step { animation: none; }
+}
+
+/* ---------- Settings (settings.js) ----------
+   The Menu basketball sits in the top-right corner of the menus; the
+   settings card matches the home screen's buttons: navy, a white edge and
+   orange for anything you can move. */
+#settings-btn {
+    display: none;
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    width: 64px;
+    height: 64px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: none;
+    cursor: pointer;
+    z-index: 12;
+    filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35));
+    transition: transform 0.25s ease;
+}
+#settings-btn svg { width: 100%; height: 100%; display: block; }
+#settings-btn .leather { fill: #e8772e; }
+#settings-btn .seam { fill: none; stroke: #2b1608; stroke-width: 1.8; stroke-linecap: round; }
+#settings-btn .rim { fill: none; stroke: #fff; stroke-width: 3; }
+#settings-btn .label {
+    font: 800 15px system-ui, 'Segoe UI', sans-serif;
+    fill: #fff;
+    stroke: #2b1608;
+    stroke-width: 4px;
+    stroke-linejoin: round;
+    paint-order: stroke;
+    text-anchor: middle;
+}
+/* the ball spins a little on hover; the word stays readable */
+#settings-btn:hover { transform: rotate(-12deg) scale(1.06); }
+#settings-btn:active { transform: rotate(-12deg) translateY(3px); filter: none; }
+#settings-btn:focus-visible { outline: 3px solid #ffd34d; outline-offset: 3px; }
+
+#settings-overlay {
+    display: none;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 800px;
+    height: 600px;
+    background: rgba(8, 12, 20, 0.78);
+    justify-content: center;
+    align-items: center;
+    z-index: 13;
+    color: #fff;
+    font-family: system-ui, 'Segoe UI', sans-serif;
+}
+.settings-card {
+    width: 740px;
+    max-height: 576px;
+    overflow-y: auto;
+    padding: 10px 24px 14px;
+    background: rgba(16, 24, 38, 0.97);
+    border: 3px solid #fff;
+    border-radius: 22px;
+    box-shadow: 0 5px 0 rgba(0, 0, 0, 0.4);
+}
+.settings-card h2 { margin: 0 0 2px; font-size: 24px; text-align: center; }
+.settings-card section { padding: 4px 0 3px; border-top: 1px solid rgba(255, 255, 255, 0.14); }
+.settings-cols { display: grid; grid-template-columns: 450px 1fr; gap: 26px; align-items: start; }
+/* Controls: a list of keys beside the settings */
+.settings-keys { border-top: 1px solid rgba(255, 255, 255, 0.14); }
+.settings-keys h4 { margin: 8px 0 2px; font-size: 13px; color: #e6ecf5; }
+.settings-keys dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; font-size: 13px; }
+.settings-keys dt { color: #9fb0c8; }
+.settings-keys dd { margin: 0; color: #e6ecf5; }
+.settings-keys kbd {
+    display: inline-block;
+    min-width: 14px;
+    padding: 0 5px;
+    font: 600 12px system-ui, 'Segoe UI', sans-serif;
+    text-align: center;
+    color: #fff;
+    background: #1f2d44;
+    border: 1px solid #6b7a92;
+    border-bottom-width: 3px;
+    border-radius: 5px;
+}
+.settings-card h3 { margin: 1px 0 2px; font-size: 15px; color: #ef7d2d; }
+.set-row {
+    display: grid;
+    grid-template-columns: 130px 1fr 62px;
+    align-items: center;
+    gap: 10px;
+    min-height: 26px;
+    font-size: 14px;
+}
+.set-row > :first-child { color: #e6ecf5; }
+.set-row output { text-align: right; font-variant-numeric: tabular-nums; color: #c9d4e3; }
+.set-row input[type="range"] { width: 100%; accent-color: #ef7d2d; cursor: pointer; }
+.set-row input[type="range"]:disabled { cursor: not-allowed; opacity: 0.45; }
+.set-row select, .set-row button {
+    grid-column: 2 / 4;
+    justify-self: start;
+    font: inherit;
+    padding: 3px 12px;
+    color: #fff;
+    background: #1f2d44;
+    border: 2px solid #c9d4e3;
+    border-radius: 14px;
+    cursor: pointer;
+}
+.set-row select:hover, .set-row button:hover { border-color: #ef7d2d; }
+.set-row.off { opacity: 0.45; }
+.set-note { margin: 0 0 3px 140px; font-size: 12px; color: #9fb0c8; line-height: 1.3; }
+.set-note:empty { display: none; }
+
+/* on/off switches */
+input.switch {
+    grid-column: 2 / 4;
+    justify-self: start;
+    appearance: none;
+    -webkit-appearance: none;
+    position: relative;
+    width: 42px;
+    height: 22px;
+    margin: 0;
+    border-radius: 11px;
+    background: #3a465a;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+input.switch::after {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    transition: left 0.15s;
+}
+input.switch:checked { background: #ef7d2d; }
+input.switch:checked::after { left: 23px; }
+.settings-card :focus-visible { outline: 2px solid #ffd34d; outline-offset: 2px; }
+
+.settings-buttons { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.settings-buttons button {
+    font: inherit;
+    font-size: 14px;
+    padding: 5px 14px;
+    color: #c9d4e3;
+    background: none;
+    border: 2px solid rgba(201, 212, 227, 0.5);
+    border-radius: 16px;
+    cursor: pointer;
+}
+.settings-buttons button.big {
+    font-size: 17px;
+    font-weight: bold;
+    padding: 6px 30px;
+    color: #fff;
+    background: #ef7d2d;
+    border-color: #fff;
+}
+.settings-buttons button:hover { border-color: #ef7d2d; color: #fff; }
+.settings-buttons button.big:hover { background: #f5903f; }
+
+/* the FPS counter (Show FPS in Settings; ?stats in the address shows more) */
+#frame-stats { display: none; }
+body.show-fps #frame-stats, #frame-stats.full { display: block; }
+
+@media (prefers-reduced-motion: reduce) {
+    #settings-btn, input.switch, input.switch::after { transition: none; }
+}
+
+/* 3-Point Contest setup: a row for each person (name and money rack) */
+#threes-roster { display: flex; flex-direction: column; gap: 5px; margin: 6px 0 4px; }
+.roster-row { display: grid; grid-template-columns: 84px 1fr 210px; gap: 8px; align-items: center; }
+.roster-who { margin: 0 !important; font-size: 14px; color: #c9d4e3; }
+.roster-row input[type="text"] {
+    font: inherit;
+    font-size: 14px;
+    padding: 3px 8px;
+    color: #fff;
+    background: #1f2d44;
+    border: 2px solid #6b7a92;
+    border-radius: 8px;
+}
+.roster-row input[type="text"]:focus { border-color: #ef7d2d; outline: none; }
+.roster-row select { font-size: 13px; }
+
+/* ---------- 2 Players on two computers (menus.js, net.js) ---------- */
+#screen-online .online-name input, #online-code {
+    font: inherit;
+    font-size: 15px;
+    padding: 4px 10px;
+    color: #fff;
+    background: #1f2d44;
+    border: 2px solid #6b7a92;
+    border-radius: 8px;
+}
+#screen-online input:focus { border-color: #ef7d2d; outline: none; }
+.online-choose { display: flex; gap: 18px; margin: 6px 0; }
+.online-box {
+    width: 250px;
+    padding: 10px 14px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    background: rgba(16, 24, 38, 0.92);
+    border: 3px solid #fff;
+    border-radius: 18px;
+}
+.online-box h3 { margin: 0; }
+#online-code { width: 120px; text-align: center; font-size: 20px; letter-spacing: 4px; text-transform: uppercase; }
+.online-room { display: none; flex-direction: column; align-items: center; gap: 6px; }
+#online-lobby { display: none; flex-direction: column; align-items: center; gap: 6px; }
+/* the room code, big enough to read across a table */
+.room-code {
+    font: 800 46px system-ui, 'Segoe UI', sans-serif;
+    letter-spacing: 10px;
+    padding: 4px 6px 4px 16px;
+    color: #fff;
+    background: #ef7d2d;
+    border: 3px solid #fff;
+    border-radius: 14px;
+    user-select: all;
+}
+#online-players { font-size: 18px; font-weight: bold; }
+.online-error { color: #ffb4a8 !important; max-width: 520px; }
+
+/* ---------- Multiplayer: co-op, local, online (menus.js) ---------- */
+/* four tiles in a 2 x 2 grid: an icon, the name and one line about it */
+.mp-choices { display: grid; grid-template-columns: repeat(2, 236px); gap: 16px; margin: 14px 0 10px; }
+.screen button.mp-choice {
+    position: relative;
+    width: 236px;
+    min-height: 176px;
+    padding: 18px 16px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    text-align: center;
+    color: #fff;
+    background: rgba(16, 24, 38, 0.92);
+    border: 3px solid #fff;
+    border-radius: 20px;
+    font-family: system-ui, 'Segoe UI', sans-serif;
+    box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+}
+/* the icon sits in an orange disc, like a ball */
+.mp-icon {
+    width: 52px;
+    height: 52px;
+    padding: 12px;
+    margin-bottom: 4px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: #ef7d2d;
+    fill: none;
+    stroke: #fff;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.mp-icon .dot { fill: #fff; stroke: none; }
+.mp-choice b { font-size: 18px; }
+.mp-choice span { font-size: 13px; line-height: 1.4; color: #c9d4e3; max-width: 190px; }
+/* Coming soon: a small tag in the corner */
+.mp-choice .mp-soon {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    padding: 2px 8px;
+    font-style: normal;
+    font-size: 11px;
+    font-weight: bold;
+    color: #fff;
+    background: #3a465a;
+    border-radius: 10px;
+}
+.screen button.mp-choice:disabled .mp-icon { background: #3a465a; }
+.screen button.mp-choice:hover:not(:disabled) { border-color: #ef7d2d; background: rgba(30, 40, 60, 0.95); }
+.screen button.mp-choice:active:not(:disabled) { transform: translateY(3px); box-shadow: none; }
+.screen button.mp-choice:focus-visible { outline: 3px solid #ffd34d; outline-offset: 3px; }
+/* not ready yet: greyed out */
+.screen button.mp-choice:disabled { opacity: 0.55; cursor: not-allowed; border-color: #6b7a92; box-shadow: none; }
+
+/* ---------- Online multiplayer: Find a match (menus.js) ---------- */
+.mm-box {
+    width: 420px;
+    padding: 18px 20px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    background: rgba(16, 24, 38, 0.92);
+    border: 3px solid #fff;
+    border-radius: 22px;
+    font-family: system-ui, 'Segoe UI', sans-serif;
+}
+.mm-ball { width: 72px; height: 72px; animation: mm-bounce 0.9s ease-in-out infinite; }
+.mm-ball .leather { fill: #e8772e; stroke: #fff; stroke-width: 3; }
+.mm-ball .seam { fill: none; stroke: #2b1608; stroke-width: 2; stroke-linecap: round; }
+#mm-status { font-size: 22px; font-weight: bold; margin: 2px 0; }
+#mm-detail { max-width: 380px; line-height: 1.4; }
+/* paired: the ball stops and the line turns orange */
+#screen-matchmaking.found .mm-ball { animation: none; }
+#screen-matchmaking.found #mm-status { color: #ef7d2d; }
+@keyframes mm-bounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-14px); }
+}
+@media (prefers-reduced-motion: reduce) { .mm-ball { animation: none; } }

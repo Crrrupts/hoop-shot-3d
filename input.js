@@ -5,10 +5,48 @@ let power = 0;
 // Power comes from how long the key has been held, measured with the
 // browser's clock, not counted up frame by frame. So holding for the same
 // time always gives the same power, even if the game drops frames.
-let chargeStart = 0;            // when Space went down (milliseconds)
-let chargeRate = 0;             // percent per second for this charge
 function chargedPower(start, rate, now) {
     return Math.max(0, Math.min(100, (now - start) / 1000 * rate));
+}
+// Slow Green power-up: inside the green zone the meter moves slower.
+// window.meterSlow(which) (main.js) gives { lo, hi, factor } or null. While it
+// is on, the power is added up a few milliseconds at a time instead.
+function slowStep(p, ms, rate, slow) {
+    for (let t = 0; t < ms; t += 4) {
+        const step = Math.min(4, ms - t) / 1000 * rate;
+        p += slow && p >= slow.lo && p <= slow.hi ? step * slow.factor : step;
+    }
+    return Math.min(100, p);
+}
+function meterSlowFor(which) {
+    return typeof window.meterSlow === 'function' ? window.meterSlow(which) : null;
+}
+// One player's charge, moved on to time `now` (ms). c = { power, start, rate, at, stepped }
+function advanceCharge(c, which, now) {
+    const slow = meterSlowFor(which);
+    if (c.stepped) c.power = slowStep(c.power, now - c.at, c.rate, slow);
+    else {
+        c.power = chargedPower(c.start, c.rate, now);
+        if (slow) c.stepped = true;             // from here on, add it up step by step
+    }
+    c.at = now;
+    return c.power;
+}
+const charge1 = { power: 0, start: 0, rate: 0, at: 0, stepped: false, autoAt: 0 };
+const charge2 = { power: 0, start: 0, rate: 0, at: 0, stepped: false, autoAt: 0 };
+// which = 0 for you, 1 for Player 2
+function beginCharge(c, which, start, rate) {
+    c.power = 0; c.start = start; c.at = start; c.rate = rate; c.stepped = false;
+    // Auto Release sabotage: the meter lets go by itself somewhere from 25% to 100%
+    c.autoAt = meterModsFor(which).autoRelease ? 25 + Math.random() * 75 : 0;
+}
+// Freeze Out and Auto Release (window.meterMods in main.js)
+function meterModsFor(which) {
+    return (typeof window.meterMods === 'function' && window.meterMods(which)) || {};
+}
+// What the meter bar shows while charging: nothing moves under Freeze Out
+function shownPower(which, p) {
+    return meterModsFor(which).frozen ? 0 : p;
 }
 let lastTime = 0;
 
@@ -26,14 +64,15 @@ let currentCamera = 0;
 
 // Difficulty (1 = Easy, 2 = Medium, 3 = Hard)
 // These numbers are starting values, we tune them later.
-// Harder = faster meter and a stronger rival (see RIVALS in game.js).
-// Easy also shows the golden aim dot. Hard hides the meter's green zone.
+// Harder = faster meter, a smaller green window and a stronger rival (see RIVALS in game.js).
+// Easy also shows the golden aim dot.
 // The moving hoop is a power-up, not part of Hard.
 const DIFFICULTY_SETTINGS = {
     // chargeSpeed = how fast the power meter fills, in percent per second
-    1: { name: 'Easy',   chargeSpeed: 60 },
-    2: { name: 'Medium', chargeSpeed: 80 },
-    3: { name: 'Hard',   chargeSpeed: 110 }
+    // greenSize = how wide the meter's green window is, times normal
+    1: { name: 'Easy',   chargeSpeed: 60,  greenSize: 1.3 },
+    2: { name: 'Medium', chargeSpeed: 80,  greenSize: 1 },
+    3: { name: 'Hard',   chargeSpeed: 110, greenSize: 0.75 }
 };
 let difficulty = 2;
 
@@ -51,12 +90,12 @@ document.addEventListener('keydown', (e) => {
     if (e.code === 'Space') {
         e.preventDefault();
         // only charge while a game is running (not in menus or a power-up pick)
-        const playing = typeof Game === 'undefined' || Game.state.mode === 'playing';
+        // (not while the match menu is open online, where the match goes on)
+        const playing = typeof Game === 'undefined' || (Game.state.mode === 'playing' && !(window.matchMenuOpen && window.matchMenuOpen()));
         if (!e.repeat && playing) {
             charging = true;
-            chargeStart = e.timeStamp;
             // game.js sets chargeSpeedScale for the Steady Hands and Fast Meter power-ups
-            chargeRate = getDifficultySettings().chargeSpeed * (window.chargeSpeedScale || 1);
+            beginCharge(charge1, 0, e.timeStamp, getDifficultySettings().chargeSpeed * (window.chargeSpeedScale || 1));
         }
     }
 
@@ -76,14 +115,17 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('keyup', (e) => {
     if (e.code === 'Space') {
         if (!charging) return;          // Space was not charging a shot
-        charging = false;
-        power = chargedPower(chargeStart, chargeRate, e.timeStamp);     // exactly how long it was held
-        // Hand the shot to the game code (game.js)
-        if (typeof window.onShoot === 'function') window.onShoot(power, aimX, aimY);
-        power = 0;
-        updatePowerMeter(power);
+        release1(advanceCharge(charge1, 0, e.timeStamp));      // exactly how long it was held
     }
 });
+// Let go of the shot (Space released, or Auto Release)
+function release1(p) {
+    charging = false;
+    // Hand the shot to the game code (game.js)
+    if (typeof window.onShoot === 'function') window.onShoot(p, aimX, aimY);
+    power = 0;
+    updatePowerMeter(power);
+}
 
 // ---------- Spots ----------
 function changeSpot(direction) {
@@ -154,7 +196,7 @@ function restartGame() {
 // ---------- Aiming with a crosshair ----------
 // Each player has a crosshair on the screen (canvas pixels). Putting it on
 // the rim is perfect aim; main.js turns its position into aimX / aimY.
-// After every shot it jumps to a random place, so you have to aim again.
+// After a shot it jumps to a new place near the rim (main.js), so you aim again.
 // Player 1 moves it with the mouse, Player 2 with the arrow keys.
 const crosshairs = [{ x: 400, y: 300 }, { x: 600, y: 300 }];
 
@@ -180,6 +222,9 @@ function moveCrosshair(index, x, y) {
         // remember how far the crosshair now is from the real mouse pointer
         drift.x = crosshairs[0].x - mouseSpot.x;
         drift.y = crosshairs[0].y - mouseSpot.y;
+        const far = Math.hypot(drift.x, drift.y);
+        if (far > MAX_DRIFT) { drift.x *= MAX_DRIFT / far; drift.y *= MAX_DRIFT / far; }
+        if (!pointerLocked()) { crosshairs[0].x = mouseSpot.x + drift.x; crosshairs[0].y = mouseSpot.y + drift.y; keepCrosshairInView(0); }
     }
 }
 
@@ -192,12 +237,14 @@ function moveCrosshair(index, x, y) {
 //
 // 2. No lock (the browser refused, or you pressed Esc). The crosshair sits at
 //    the mouse pointer plus a "drift". A jump after a shot sets the drift, and
-//    the drift then fades away in about a second, so the crosshair always
-//    comes back to the pointer and you can never get stuck.
+//    it stays until the next jump, so the crosshair does not slide back to the
+//    pointer by itself. It is kept to MAX_DRIFT pixels, so the pointer can
+//    always bring the crosshair anywhere in the view.
 const mouseSpot = { x: 400, y: 300 };       // where the real pointer is, in canvas pixels
 const drift = { x: 0, y: 0 };               // crosshair minus pointer (only used without the lock)
 let wantLock = false;                       // lock again at the next key or click (after a pick)
 let lockAskedAt = -1e9;                     // when the lock was last asked for (ms)
+const MAX_DRIFT = 180;                      // the most the crosshair can be from the pointer (no lock)
 const MAX_JUMP = 400;                       // a movement bigger than this (screen pixels) in one event is a glitch
 
 function pointerLocked() {
@@ -215,6 +262,21 @@ function unlockPointer() {
     if (pointerLocked()) document.exitPointerLock();
 }
 
+// Reverse sabotage: moving the mouse (or arrows) moves the crosshair the other
+// way. Slow Motion: it moves at half speed. Returns the factor for movement.
+function aimMove(which) {
+    const mods = meterModsFor(which);
+    return (mods.reverse ? -1 : 1) * (mods.aimSpeed === undefined ? 1 : mods.aimSpeed);
+}
+// Without the pointer lock the crosshair follows the pointer, so under
+// Reverse it is mirrored across the middle of the view instead.
+function mirrorIfReversed() {
+    if (!meterModsFor(0).reverse) return;
+    const r = viewRect(0);
+    crosshairs[0].x = 2 * (r.x + r.width / 2) - crosshairs[0].x;
+    crosshairs[0].y = 2 * (r.y + r.height / 2) - crosshairs[0].y;
+}
+
 document.addEventListener('mousemove', (e) => {
     const rect = gameCanvas.getBoundingClientRect();
     // The stage may be scaled up or down to fit the window. Mouse movement is
@@ -225,8 +287,11 @@ document.addEventListener('mousemove', (e) => {
         if (typeof Game === 'undefined' || Game.state.mode !== 'playing') return;
         // Skip any single jump no hand could make (a browser glitch).
         if (Math.abs(e.movementX) > MAX_JUMP || Math.abs(e.movementY) > MAX_JUMP) return;
-        crosshairs[0].x += e.movementX / scale;
-        crosshairs[0].y += e.movementY / scale;
+        // Reverse turns the mouse around; Slow Motion makes it slower; the
+        // Mouse sensitivity setting scales it (settings.js)
+        const move = aimMove(0) * (typeof Settings !== 'undefined' ? Settings.get('sensitivity') / 100 : 1);
+        crosshairs[0].x += e.movementX / scale * move;
+        crosshairs[0].y += e.movementY / scale * move;
     } else {
         // While the lock is being set up, the browser reports the hidden
         // pointer at the top-left corner (0, 0). Ignore positions for a moment
@@ -236,6 +301,7 @@ document.addEventListener('mousemove', (e) => {
         mouseSpot.y = (e.clientY - rect.top) / scale;
         crosshairs[0].x = mouseSpot.x + drift.x;
         crosshairs[0].y = mouseSpot.y + drift.y;
+        mirrorIfReversed();
     }
     keepCrosshairInView(0);
 });
@@ -243,11 +309,11 @@ document.addEventListener('mousemove', (e) => {
 // Clicking the game locks the pointer. A match also locks it when it starts
 // (main.js), except in the sandbox, where you need the mouse for the panel.
 gameCanvas.addEventListener('mousedown', () => {
-    if (typeof Game !== 'undefined' && Game.state.mode === 'playing') lockPointer();
+    if (typeof Game !== 'undefined' && Game.state.mode === 'playing' && !Game.state.contestAI) lockPointer();
 });
 // After a power-up pick the lock comes back at your next key press
 document.addEventListener('keydown', () => {
-    if (wantLock && typeof Game !== 'undefined' && Game.state.mode === 'playing') { wantLock = false; lockPointer(); }
+    if (wantLock && typeof Game !== 'undefined' && Game.state.mode === 'playing' && !Game.state.contestAI) { wantLock = false; lockPointer(); }
 });
 // When the lock ends, carry on from where the crosshair is
 document.addEventListener('pointerlockchange', () => {
@@ -262,19 +328,19 @@ function inputLoop(time) {
     // Free the mouse whenever a match is not being played (menus, power-up picks, results)
     const playing = typeof Game !== 'undefined' && Game.state.mode === 'playing';
     if (!playing && pointerLocked()) { unlockPointer(); wantLock = true; }
-    // Without the lock, the crosshair drifts back to the real pointer
+    // Without the lock, the crosshair keeps its place by the real pointer
+    // (moving with the pointer even when the mouse is still, e.g. after a jump)
     if (!pointerLocked() && (drift.x || drift.y)) {
-        const keep = Math.exp(-Math.min(dt, 0.1) / 0.45);
-        drift.x *= keep; drift.y *= keep;
-        if (Math.abs(drift.x) < 0.5 && Math.abs(drift.y) < 0.5) { drift.x = 0; drift.y = 0; }
         crosshairs[0].x = mouseSpot.x + drift.x;
         crosshairs[0].y = mouseSpot.y + drift.y;
+        mirrorIfReversed();
         keepCrosshairInView(0);
     }
 
     if (charging) {
-        power = chargedPower(chargeStart, chargeRate, performance.now());
-        updatePowerMeter(power);
+        power = advanceCharge(charge1, 0, performance.now());
+        if (charge1.autoAt && power >= charge1.autoAt) release1(power);      // Auto Release
+        else updatePowerMeter(shownPower(0, power));
     }
     requestAnimationFrame(inputLoop);
 }
@@ -284,8 +350,6 @@ requestAnimationFrame(inputLoop);
 // Arrow keys: move the crosshair | hold Enter: power, release to shoot
 let charging2 = false;
 let power2 = 0;
-let chargeStart2 = 0;           // Player 2's charge, timed the same way as Player 1's
-let chargeRate2 = 0;
 let aim2X = 0;                  // -1..1 like aimX / aimY (set by main.js from Player 2's crosshair)
 let aim2Y = 0;
 const AIM2_SPEED = 260;         // how fast the arrow keys move Player 2's crosshair (pixels per second)
@@ -302,8 +366,7 @@ document.addEventListener('keydown', (e) => {
     if (e.code in held2) held2[e.code] = true;
     if (e.code === 'Enter' && !e.repeat) {
         charging2 = true;
-        chargeStart2 = e.timeStamp;
-        chargeRate2 = getDifficultySettings().chargeSpeed * (window.chargeSpeedScale2 || 1);
+        beginCharge(charge2, 1, e.timeStamp, getDifficultySettings().chargeSpeed * (window.chargeSpeedScale2 || 1));
     }
 });
 
@@ -311,13 +374,15 @@ document.addEventListener('keyup', (e) => {
     if (e.code in held2) held2[e.code] = false;
     if (e.code === 'Enter') {
         if (!charging2) return;
-        charging2 = false;
-        power2 = chargedPower(chargeStart2, chargeRate2, e.timeStamp);
-        if (typeof window.onShoot2 === 'function') window.onShoot2(power2, aim2X, aim2Y);
-        power2 = 0;
-        updatePowerMeter2(power2);
+        release2(advanceCharge(charge2, 1, e.timeStamp));
     }
 });
+function release2(p) {
+    charging2 = false;
+    if (typeof window.onShoot2 === 'function') window.onShoot2(p, aim2X, aim2Y);
+    power2 = 0;
+    updatePowerMeter2(power2);
+}
 
 
 let lastTime2 = 0;
@@ -326,12 +391,14 @@ function inputLoop2(time) {
     lastTime2 = time;
     if (twoPlayerPlaying()) {
         // arrow keys slide Player 2's crosshair
-        crosshairs[1].x += ((held2.ArrowRight ? 1 : 0) - (held2.ArrowLeft ? 1 : 0)) * AIM2_SPEED * dt;
-        crosshairs[1].y += ((held2.ArrowDown ? 1 : 0) - (held2.ArrowUp ? 1 : 0)) * AIM2_SPEED * dt;
+        const move = aimMove(1);       // (Reverse, Slow Motion)
+        crosshairs[1].x += ((held2.ArrowRight ? 1 : 0) - (held2.ArrowLeft ? 1 : 0)) * AIM2_SPEED * move * dt;
+        crosshairs[1].y += ((held2.ArrowDown ? 1 : 0) - (held2.ArrowUp ? 1 : 0)) * AIM2_SPEED * move * dt;
         keepCrosshairInView(1);
         if (charging2) {
-            power2 = chargedPower(chargeStart2, chargeRate2, performance.now());
-            updatePowerMeter2(power2);
+            power2 = advanceCharge(charge2, 1, performance.now());
+            if (charge2.autoAt && power2 >= charge2.autoAt) release2(power2);      // Auto Release
+            else updatePowerMeter2(shownPower(1, power2));
         }
     }
     requestAnimationFrame(inputLoop2);

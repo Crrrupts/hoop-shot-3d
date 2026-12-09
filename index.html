@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <title>Hoop Shot 3D</title>
     <meta name="claude:search" content="Hoop Shot 3D is a browser basketball shooting game drawn in WebGL. You aim with the mouse, hold Space to charge a power meter and let go to shoot, in a timed race against a rival, a two-player versus, a campaign, daily challenges, or HORSE on a full court with trick shots, a shot clock and a CPU or a friend at the same keyboard. It looks like a small 3D arcade basketball game with sabotage power-up cards.">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=202612092023">
 </head>
 
 <body>
@@ -34,6 +34,10 @@
                 <span id="race-right" class="race-score">0</span>
                 <div id="race-lead">TIED</div>
             </div>
+            <!-- The 3-Point Contest: the shooter's 25 balls on 5 racks (ui.js updateRacks) -->
+            <div id="rack-display"></div>
+            <!-- ...and while watching an AI shooter: who it is, and a button to skip the rest of the turn -->
+            <div id="contest-watching"><span id="contest-watching-name"></span> <button id="contest-skip-turn">Skip (S)</button></div>
             <div id="camera-display">Camera: Shooter (C to switch)</div>
             <div id="court-display"></div>
             <div id="wind-display"></div>
@@ -90,6 +94,9 @@
         <!-- Whole-screen flash and the glowing border for streak tiers -->
         <div id="flash"></div>
         <div id="glow"></div>
+        <!-- Screen sabotages (darkness, flashlight, ...) over each player's view (ui.js setViewEffects) -->
+        <div id="view-fx-0" class="view-fx"></div>
+        <div id="view-fx-1" class="view-fx"></div>
         <!-- Aiming: a crosshair for each player, and the golden dot that shows perfect aim -->
         <div id="aimdot-0" class="aim-dot"></div>
         <div id="aimdot-1" class="aim-dot"></div>
@@ -125,10 +132,97 @@
         <h2>Paused</h2>
         <button id="pause-resume" class="big">Resume</button>
         <button id="pause-restart">Restart</button>
+        <button id="pause-settings">Settings</button>
         <button id="pause-quit">Quit to Main Menu</button>
-        <p class="small">Esc or P to resume</p>
+        <p class="small" id="pause-note">Esc or P to resume</p>
     </div>
 
+    <!-- Settings: the Menu basketball (top right, on the menus) or Settings in the pause menu (settings.js) -->
+    <button id="settings-btn" aria-label="Menu: settings and controls" title="Settings and controls">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="32" cy="32" r="29" class="leather"/>
+            <path d="M3 32 H61 M32 3 V61 M12 11 C22 20 22 44 12 53 M52 11 C42 20 42 44 52 53" class="seam"/>
+            <circle cx="32" cy="32" r="29" class="rim"/>
+            <text x="32" y="37" class="label">Menu</text>
+        </svg>
+    </button>
+    <div id="settings-overlay" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="settings-card">
+            <h2 id="settings-title">Settings</h2>
+            <div class="settings-cols">
+            <div class="settings-main">
+            <section>
+                <h3>Sound</h3>
+                <label class="set-row" for="set-music"><span>Music</span>
+                    <input type="range" id="set-music" data-setting="music" min="0" max="100" step="5"><output data-shows="music"></output></label>
+                <label class="set-row" for="set-sound"><span>Sound effects</span>
+                    <input type="range" id="set-sound" data-setting="sound" min="0" max="100" step="5"><output data-shows="sound"></output></label>
+            </section>
+
+            <section>
+                <h3>Game</h3>
+                <div class="set-row"><label for="difficulty-slider">Difficulty</label>
+                    <input type="range" id="difficulty-slider" min="1" max="3" value="2" aria-valuetext="Medium"><output id="diff-label">Medium</output></div>
+                <p class="set-note" id="set-diff-note"></p>
+                <label class="set-row" for="set-sensitivity"><span>Mouse sensitivity</span>
+                    <input type="range" id="set-sensitivity" data-setting="sensitivity" min="25" max="200" step="5"><output data-shows="sensitivity"></output></label>
+                <label class="set-row" for="set-camera"><span>Starting camera</span>
+                    <select id="set-camera" data-setting="camera">
+                        <option value="0">Shooter</option>
+                        <option value="1">Ball Follow</option>
+                        <option value="2">Orbit</option>
+                    </select></label>
+            </section>
+
+            <section>
+                <h3>Haptics</h3>
+                <label class="set-row" for="set-haptics"><span>Vibration</span>
+                    <input type="checkbox" class="switch" id="set-haptics" data-setting="haptics"></label>
+                <label class="set-row" id="set-strength-row" for="set-strength"><span>Strength</span>
+                    <input type="range" id="set-strength" data-setting="hapticStrength" min="25" max="100" step="5"><output data-shows="hapticStrength"></output></label>
+                <p class="set-note">On phones and tablets that can vibrate. Most laptops can't.</p>
+            </section>
+
+            <section>
+                <h3>Display</h3>
+                <label class="set-row" for="set-shake"><span>Screen shake</span>
+                    <input type="checkbox" class="switch" id="set-shake" data-setting="shake"></label>
+                <label class="set-row" for="set-fps"><span>Show FPS</span>
+                    <input type="checkbox" class="switch" id="set-fps" data-setting="fps"></label>
+                <div class="set-row"><span>Fullscreen</span><button id="fullscreen-btn">Turn on</button></div>
+            </section>
+            </div>
+
+            <section class="settings-keys" aria-labelledby="keys-title">
+                <h3 id="keys-title">Controls</h3>
+                <dl>
+                    <dt>Aim</dt><dd>Mouse (the rim is perfect aim)</dd>
+                    <dt>Shoot</dt><dd>Hold <kbd>Space</kbd>, let go</dd>
+                    <dt>Pick a card</dt><dd><kbd>1</kbd> / <kbd>2</kbd> or click</dd>
+                    <dt>Camera</dt><dd><kbd>C</kbd> (drag to turn Orbit)</dd>
+                    <dt>Pause</dt><dd><kbd>Esc</kbd> or <kbd>P</kbd></dd>
+                    <dt>Restart</dt><dd><kbd>R</kbd></dd>
+                </dl>
+                <h4>Player 2 (2 Players)</h4>
+                <dl>
+                    <dt>Aim</dt><dd>Arrow keys</dd>
+                    <dt>Shoot</dt><dd>Hold <kbd>Enter</kbd>, let go</dd>
+                    <dt>Pick a card</dt><dd><kbd>&larr;</kbd> / <kbd>&rarr;</kbd></dd>
+                </dl>
+                <h4>Elsewhere</h4>
+                <dl>
+                    <dt>Sandbox</dt><dd><kbd>A</kbd> / <kbd>D</kbd> change spot</dd>
+                    <dt>3-Point Contest</dt><dd><kbd>S</kbd> skips an AI turn</dd>
+                </dl>
+            </section>
+            </div>
+
+            <div class="settings-buttons">
+                <button id="settings-reset">Reset to defaults</button>
+                <button id="settings-done" class="big">Done</button>
+            </div>
+        </div>
+    </div>
     <!-- Power-up pick: the game pauses and you choose one of two cards -->
     <div id="pick-overlay">
         <h2 id="pick-title">Power-up! Pick one</h2>
@@ -147,7 +241,24 @@
                 <span class="pick-text"></span>
                 <span class="pick-key">Right arrow or 2</span>
             </button>
+            <!-- the Double match modifier: two more cards (4 cards, take 2) -->
+            <button class="pick-card" id="pick-buff2" style="display: none">
+                <span class="pick-side">BUFF FOR YOU</span>
+                <span class="pick-rarity"></span>
+                <span class="pick-name"></span>
+                <span class="pick-text"></span>
+                <span class="pick-key">Press 3</span>
+            </button>
+            <button class="pick-card" id="pick-sabotage2" style="display: none">
+                <span class="pick-side">SABOTAGE THE RIVAL</span>
+                <span class="pick-rarity"></span>
+                <span class="pick-name"></span>
+                <span class="pick-text"></span>
+                <span class="pick-key">Press 4</span>
+            </button>
         </div>
+        <!-- the Take a Chance match modifier: a reroll button for each card -->
+        <div id="pick-rerolls"></div>
         <div id="pick-timer"><div id="pick-timer-fill"></div></div>
     </div>
     <!-- Two-player pick: each player gets two cards and chooses with their own keys -->
@@ -167,21 +278,44 @@
     </div>
     <!-- Menus: one overlay, one screen shown at a time (menus.js) -->
     <div id="menu-overlay">
+        <!-- The home screen is a half court seen from above (like a playbook).
+             Campaign sits in the paint, the other modes on the 5 shooting spots
+             around the arc (Quick Match on spot 3, the top of the key), the
+             title is the center-court logo, and Cards / Player / Leaderboards
+             sit on the sideline like a bench. -->
         <div class="screen" id="screen-main">
-            <h1>Hoop Shot 3D</h1>
-            <p>Race a rival at your own hoops: most points in 2 minutes wins</p>
-            <p class="small">Mouse: put the crosshair on the rim | Hold Space: power | C: camera | R: restart</p>
-            <button id="btn-campaign" class="big">Campaign</button>
-            <button id="btn-quick">Quick Match</button>
-            <button id="btn-daily">Daily Challenge</button>
-            <button id="btn-code">Enter a challenge code</button>
-            <button id="btn-versus">2 Players</button>
-            <button id="btn-horse">HORSE</button>
-            <button id="btn-sandbox">Sandbox</button>
-            <button id="btn-cards">Cards</button>
-            <button id="btn-player">Player</button>
-            <button id="btn-boards">Leaderboards</button>
-            <p class="gold-line">Gold: <span class="gold-amount">0</span></p>
+            <svg class="court" viewBox="0 0 800 600" aria-hidden="true">
+                <rect class="lane" x="310" y="16" width="180" height="224"/>
+                <path class="center" d="M260 600 A140 140 0 0 1 540 600 Z"/>
+                <path class="line" pathLength="100" d="M16 16 H784 M16 16 V600 M784 16 V600"/>
+                <path class="line" pathLength="100" d="M310 16 V240 H490 V16"/>
+                <path class="line" pathLength="100" d="M340 240 A60 60 0 0 0 460 240"/>
+                <path class="line dashed" d="M340 240 A60 60 0 0 1 460 240"/>
+                <path class="line" pathLength="100" d="M82 16 V140 A330 330 0 0 0 718 140 V16"/>
+                <path class="line" pathLength="100" d="M260 600 A140 140 0 0 1 540 600"/>
+                <path class="line thin" pathLength="100" d="M370 42 H430"/>
+                <circle class="rim" cx="400" cy="56" r="13"/>
+            </svg>
+            <p class="gold-line">Gold <span class="gold-amount">0</span></p>
+            <button id="btn-campaign" class="spot lane-spot"><b>Campaign</b><span>Beat each court's boss</span></button>
+            <button id="btn-sandbox" class="spot" style="left: 116px; top: 132px"><b>Sandbox</b><span>Shoot freely, any card</span></button>
+            <button id="btn-versus" class="spot" style="left: 172px; top: 290px"><b>Multiplayer</b><span>Co-op, local or online</span></button>
+            <button id="btn-quick" class="spot" style="left: 400px; top: 382px"><b>Quick Match</b><span>One race, your court</span></button>
+            <button id="btn-daily" class="spot" style="left: 628px; top: 290px"><b>Daily Challenge</b><span>Today's, or a friend's code</span></button>
+            <button id="btn-horse" class="spot" style="left: 400px; top: 292px"><b>HORSE</b><span>Copy the shot or take a letter</span></button>
+            <button id="btn-minigames" class="spot" style="left: 684px; top: 132px"><b>Minigames</b><span>3-Point Contest</span></button>
+            <div class="logo">
+                <h1>Hoop Shot 3D</h1>
+                <p>Most points in 2 minutes wins</p>
+            </div>
+            <div class="bench left">
+                <button id="btn-cards">Cards</button>
+                <button id="btn-player">Player</button>
+            </div>
+            <div class="bench right">
+                <button id="btn-boards">Leaderboards</button>
+            </div>
+            <p class="controls">Mouse: aim at the rim | Hold Space: shoot | Every control and setting: Menu, top right</p>
         </div>
 
         <div class="screen" id="screen-quick">
@@ -192,13 +326,38 @@
                 <p id="court-blurb"></p>
             </div>
             <label>Money spot (your makes there count double) <select class="money-spot"></select></label>
-            <p class="small">You shoot 5 times from each spot, 1 to 5 in order. The Difficulty slider under the game sets the rival.</p>
+            <p class="small">You shoot 5 times from each spot, 1 to 5 in order. Difficulty (in the Menu at the top right) sets the rival.</p>
             <button id="play-btn" class="big">Play Game</button>
             <button class="back-btn">Back</button>
         </div>
 
+        <!-- Multiplayer: pick how to play with a friend (menus.js) -->
+        <div class="screen" id="screen-multiplayer">
+            <h2>Multiplayer</h2>
+            <div class="mp-choices">
+                <button class="mp-choice" id="mp-coop">
+                    <svg class="mp-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M14.5 14.6c.8-.4 1.6-.6 2.5-.6 2.8 0 5 2.2 5 5"/></svg>
+                    <b>Co-op</b><span>Two players, one computer. Split screen, one keyboard.</span>
+                </button>
+                <button class="mp-choice" id="mp-local">
+                    <svg class="mp-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1.2" class="dot"/></svg>
+                    <b>Local multiplayer</b><span>Two computers on the same Wi&#8209;Fi. Join with a code.</span>
+                </button>
+                <button class="mp-choice" id="mp-online">
+                    <svg class="mp-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/></svg>
+                    <b>Online multiplayer</b><span>Play someone anywhere. The game finds your opponent.</span>
+                </button>
+                <button class="mp-choice" id="mp-tournaments" disabled aria-disabled="true">
+                    <em class="mp-soon">Coming soon</em>
+                    <svg class="mp-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0V4zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4v3h-4z"/></svg>
+                    <b>Tournaments</b><span>Bracket play against other players.</span>
+                </button>
+            </div>
+            <button class="back-btn">Back</button>
+        </div>
+
         <div class="screen" id="screen-versus">
-            <h2>2 Players, one computer</h2>
+            <h2>Co-op: two players, one computer</h2>
             <p>Split screen: Player 1 on the left, Player 2 on the right. A coin flip decides home court.</p>
             <table id="versus-keys">
                 <tr><th></th><th>Player 1</th><th>Player 2</th></tr>
@@ -209,7 +368,62 @@
             </table>
             <label>Court <select id="versus-court"></select></label>
             <button id="versus-play" class="big">Play</button>
-            <button class="back-btn">Back</button>
+            <button class="back-btn" data-back="multiplayer">Back</button>
+        </div>
+
+        <!-- Online multiplayer: Find a match (net.js pairs you with someone; menus.js runs this screen) -->
+        <div class="screen" id="screen-matchmaking">
+            <h2>Online multiplayer</h2>
+            <p class="small">A 2-minute race against someone anywhere, with power-ups. You get a random name, so nobody sees yours. No gold or XP online.</p>
+            <div class="mm-box">
+                <svg class="mm-ball" viewBox="0 0 64 64" aria-hidden="true">
+                    <circle cx="32" cy="32" r="29" class="leather"/>
+                    <path d="M3 32 H61 M32 3 V61 M12 11 C22 20 22 44 12 53 M52 11 C42 20 42 44 52 53" class="seam"/>
+                </svg>
+                <p id="mm-status" role="status"></p>
+                <p class="small" id="mm-detail"></p>
+            </div>
+            <p class="small online-error" id="mm-error" role="alert"></p>
+            <button id="mm-again" class="big">Find a match</button>
+            <button id="mm-cancel">Cancel</button>
+            <button class="back-btn" data-back="multiplayer">Back</button>
+        </div>
+
+        <!-- 2 Players on two computers (net.js does the connecting; menus.js runs this screen) -->
+        <div class="screen" id="screen-online">
+            <h2>Local multiplayer</h2>
+            <p class="small">Each player on their own laptop or PC, on the same Wi-Fi. Both need this game open and an internet connection.</p>
+            <label class="online-name">Your name <input type="text" id="online-name" maxlength="12" autocomplete="off" spellcheck="false"></label>
+            <div id="online-choose" class="online-choose">
+                <div class="online-box">
+                    <h3>Host a game</h3>
+                    <p class="small">Get a room code and give it to your friend.</p>
+                    <button id="online-host" class="big">Host</button>
+                </div>
+                <div class="online-box">
+                    <h3>Join a game</h3>
+                    <p class="small">Type the code on your friend's screen.</p>
+                    <input type="text" id="online-code" maxlength="5" autocomplete="off" spellcheck="false" placeholder="Code" aria-label="Room code">
+                    <button id="online-join" class="big">Join</button>
+                </div>
+            </div>
+            <div id="online-room" class="online-room">
+                <p class="small" id="online-code-label">Room code</p>
+                <div id="online-code-show" class="room-code"></div>
+                <p id="online-status" role="status"></p>
+                <div id="online-lobby">
+                    <p id="online-players"></p>
+                    <p class="small" id="online-ping"></p>
+                    <button id="online-wave">Wave</button>
+                    <label id="online-court-row">Court <select id="online-court"></select></label>
+                    <button id="online-start" class="big">Start match</button>
+                    <p class="small" id="online-wait"></p>
+                    <p class="small">A 2-minute race with power-up picks, on the host's difficulty. No gold or XP online.</p>
+                </div>
+                <button id="online-leave">Leave</button>
+            </div>
+            <p class="small online-error" id="online-error" role="alert"></p>
+            <button class="back-btn" data-back="multiplayer">Back</button>
         </div>
 
         <div class="screen" id="screen-horse">
@@ -265,6 +479,7 @@
             <p class="small">Everyone gets the same court, difficulty and power-up cards today. A new one at midnight.</p>
             <label>Money spot (your makes there count double) <select class="money-spot"></select></label>
             <button id="daily-play" class="big">Play today's challenge</button>
+            <button id="btn-code">Play a friend's challenge code</button>
             <h3>Today's best (this computer)</h3>
             <table class="board" id="daily-board"></table>
             <button class="back-btn">Back</button>
@@ -279,7 +494,70 @@
             </form>
             <p id="code-info"></p>
             <label>Money spot (your makes there count double) <select class="money-spot"></select></label>
+            <button class="back-btn" data-back="daily">Back</button>
+        </div>
+
+        <div class="screen" id="screen-minigames">
+            <h2>Minigames</h2>
+            <div class="minigame" id="minigame-threes">
+                <h3>3-Point Contest</h3>
+                <p>Six shooters, one rack at a time. Everyone shoots 5 racks of 5 balls from a step behind the 3-point line, 60 seconds each. A make is worth 1. The last ball on every rack is a money ball worth 2, and every ball on your money rack is worth 2, so 34 is a perfect round. The top 3 of round 1 shoot the final; the best final score wins.</p>
+                <p class="small">It is a long way out: the green window sits high on the meter, the meter fills a little faster and your aim sways. No power-ups.</p>
+                <label>Players <select id="threes-players"></select></label>
+                <p class="small">Up to 6 people, taking turns on this computer. AI shooters fill the open places.</p>
+                <div id="threes-roster"></div>
+                <label>Court <select id="threes-court"></select></label>
+                <p class="small" id="threes-keys">The AI shooters are rolled at random: some cold, some good, some sharpshooters. Difficulty (in the Menu at the top right) makes the field weaker or stronger.</p>
+                <button id="threes-play" class="big">Start the Contest</button>
+            </div>
             <button class="back-btn">Back</button>
+        </div>
+
+        <!-- The 3-Point Contest between turns: the standings and who is up (tournament.js) -->
+        <div class="screen" id="screen-contest">
+            <h2 id="contest-title">Round 1</h2>
+            <p class="small" id="contest-sub"></p>
+            <table id="contest-table"></table>
+            <p id="contest-note"></p>
+            <p id="contest-up"></p>
+            <div class="contest-buttons">
+                <button id="contest-shoot" class="big">Shoot</button>
+                <button id="contest-watch" class="big">Watch</button>
+                <button id="contest-skip">Skip</button>
+                <button id="contest-skip-all">Skip to my turn</button>
+            </div>
+            <button id="contest-quit">Leave the contest</button>
+        </div>
+
+        <!-- The end of the 3-Point Contest: the champion and the podium (tournament.js) -->
+        <div class="screen" id="screen-champion">
+            <div id="champ-rays"></div>
+            <div id="champ-confetti"></div>
+            <svg id="champ-trophy" viewBox="0 0 120 150" aria-hidden="true">
+                <defs>
+                    <linearGradient id="trophy-gold" x1="0" x2="1">
+                        <stop offset="0" stop-color="#b9851f"/><stop offset="0.45" stop-color="#ffe08a"/><stop offset="1" stop-color="#a8741a"/>
+                    </linearGradient>
+                </defs>
+                <circle cx="60" cy="26" r="20" fill="#e2742b" stroke="#5a2a0c" stroke-width="2"/>
+                <path d="M40 26 H80 M60 6 V46 M46 11 Q56 26 46 41 M74 11 Q64 26 74 41" fill="none" stroke="#5a2a0c" stroke-width="2"/>
+                <path d="M28 50 H92 L86 84 Q80 100 60 102 Q40 100 34 84 Z" fill="url(#trophy-gold)" stroke="#7a5412" stroke-width="2"/>
+                <path d="M30 56 Q12 58 16 74 Q20 86 36 86" fill="none" stroke="url(#trophy-gold)" stroke-width="6"/>
+                <path d="M90 56 Q108 58 104 74 Q100 86 84 86" fill="none" stroke="url(#trophy-gold)" stroke-width="6"/>
+                <rect x="54" y="102" width="12" height="18" fill="url(#trophy-gold)"/>
+                <rect x="36" y="120" width="48" height="10" rx="2" fill="url(#trophy-gold)" stroke="#7a5412" stroke-width="1.5"/>
+                <rect x="28" y="130" width="64" height="14" rx="2" fill="#2a1d0c"/>
+                <text x="60" y="141" text-anchor="middle" font-size="9" font-weight="bold" fill="#ffd27a">3PT</text>
+            </svg>
+            <p id="champ-kicker"></p>
+            <h1 id="champ-name"></h1>
+            <p id="champ-line"></p>
+            <div id="champ-podium"></div>
+            <p id="champ-reward"></p>
+            <div class="contest-buttons">
+                <button id="champ-again" class="big">New contest</button>
+                <button id="champ-menu">Main menu</button>
+            </div>
         </div>
 
         <div class="screen" id="screen-boards">
@@ -289,13 +567,14 @@
                 <button data-mode="quick" class="tab">Quick Match</button>
                 <button data-mode="campaign" class="tab">Campaign</button>
                 <button data-mode="daily" class="tab">Daily</button>
+                <button data-mode="threes" class="tab">3-Point Contest</button>
             </div>
             <div id="board-quick">
                 <label>Court <select id="board-court"></select></label>
                 <div class="tabs" id="board-diff-tabs"></div>
                 <div class="board-pair">
-                    <div><h3>High score</h3><table class="board" id="board-score"></table></div>
-                    <div><h3>Best combo (makes in a row)</h3><table class="board" id="board-combo"></table></div>
+                    <div><h3 id="board-score-title">High score</h3><table class="board" id="board-score"></table></div>
+                    <div id="board-combo-box"><h3>Best combo (makes in a row)</h3><table class="board" id="board-combo"></table></div>
                 </div>
             </div>
             <div id="board-daily">
@@ -334,16 +613,6 @@
     </div>
     </div>
 
-    <!-- Controls below canvas -->
-    <div id="controls-bar">
-        <label for="difficulty-slider">Difficulty</label>
-        <input type="range" id="difficulty-slider" min="1" max="3" value="2" aria-valuetext="Medium">
-        <span id="diff-label">Medium</span>
-
-        <button id="start-btn">Start</button>
-        <label><input type="checkbox" id="sound-toggle" checked> Sound</label>
-        <button id="fullscreen-btn">Fullscreen</button>
-    </div>
 
 
 
@@ -354,7 +623,7 @@
             <label>Court <select id="sandbox-court"></select></label>
             <label>Ball <select id="sandbox-ball"></select></label>
             <label><input type="checkbox" id="sandbox-arc"> Golden aim dot</label>
-            <label><input type="checkbox" id="sandbox-zone"> Show green zone (on Hard)</label>
+            <label><input type="checkbox" id="sandbox-zone"> Always show green zone (even under Blind Meter)</label>
             <label><input type="checkbox" id="sandbox-slow"> Slow motion</label>
             <button id="sandbox-reset">Reset balls</button>
             <button id="sandbox-exit">Exit sandbox</button>
@@ -468,36 +737,40 @@
     </script>
 
     <!-- Class libraries (Edward Angel): matrix/vector math and shader loading -->
-    <script src="Common/MV.js"></script>
-    <script src="Common/initShaders.js"></script>
+    <script src="Common/MV.js?v=202612092023"></script>
+    <script src="Common/initShaders.js?v=202612092023"></script>
 
     <!-- Game code -->
-    <script src="courts.js"></script>
-    <script src="layout.js"></script>
-    <script src="ui.js"></script>
-    <script src="input.js"></script>
-    <script src="physics.js"></script>
-    <script src="powerups.js"></script>
-    <script src="cards.js"></script>
-    <script src="campaign.js"></script>
-    <script src="leaderboards.js"></script>
-    <script src="challenges.js"></script>
-    <script src="modifiers.js"></script>
-    <script src="arena.js"></script>
-    <script src="horse.js"></script>
-    <script src="game.js"></script>
-    <script src="shooter.js"></script>
-    <script src="sounds/list.js"></script>
-    <script src="audio.js"></script>
-    <script src="effects.js"></script>
-    <script src="crowd.js"></script>
-    <script src="camera.js"></script>
-    <script src="geometry.js"></script>
-    <script src="textures.js"></script>
-    <script src="renderer.js"></script>
-    <script src="replay.js"></script>
-    <script src="menus.js"></script>
-    <script src="main.js"></script>
+    <script src="courts.js?v=202612092023"></script>
+    <script src="layout.js?v=202612092023"></script>
+    <script src="ui.js?v=202612092023"></script>
+    <script src="input.js?v=202612092023"></script>
+    <script src="physics.js?v=202612092023"></script>
+    <script src="powerups.js?v=202612092023"></script>
+    <script src="cards.js?v=202612092023"></script>
+    <script src="campaign.js?v=202612092023"></script>
+    <script src="leaderboards.js?v=202612092023"></script>
+    <script src="challenges.js?v=202612092023"></script>
+    <script src="modifiers.js?v=202612092023"></script>
+    <script src="arena.js?v=202612092023"></script>
+    <script src="horse.js?v=202612092023"></script>
+    <script src="game.js?v=202612092023"></script>
+    <script src="shooter.js?v=202612092023"></script>
+    <script src="sounds/list.js?v=202612092023"></script>
+    <script src="audio.js?v=202612092023"></script>
+    <script src="effects.js?v=202612092023"></script>
+    <script src="crowd.js?v=202612092023"></script>
+    <script src="camera.js?v=202612092023"></script>
+    <script src="geometry.js?v=202612092023"></script>
+    <script src="textures.js?v=202612092023"></script>
+    <script src="renderer.js?v=202612092023"></script>
+    <script src="replay.js?v=202612092023"></script>
+    <script src="tournament.js?v=202612092023"></script>
+    <script src="net.js?v=202612092023"></script>
+    <script src="online.js?v=202612092023"></script>
+    <script src="menus.js?v=202612092023"></script>
+    <script src="settings.js?v=202612092023"></script>
+    <script src="main.js?v=202612092023"></script>
 </body>
 
 </html>

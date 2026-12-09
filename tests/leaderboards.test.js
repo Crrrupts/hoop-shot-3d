@@ -79,8 +79,8 @@ function shot(make) { Game.throwBall(player, make ? good() : 5, 0, 0, 0); for (l
 shot(true); shot(true); shot(true); shot(false); shot(true);
 check('combo: 3 makes, a miss, a make = best combo 3, current 1', player.bestCombo === 3 && player.combo === 1,
     `best ${player.bestCombo}, now ${player.combo}`);
-Game.applyCard(PowerUps.byId('hothand'), player);
-check('Hot Hand jumps the streak but not the combo', player.streak >= 3 && player.combo === 1);
+Game.applyCard(PowerUps.byId('inferno'), player);
+check('Instant Inferno jumps the streak but not the combo', player.streak >= 4 && player.combo === 1);
 PowerUps.addEffect(player, PowerUps.byId('second'));
 shot(false);
 check('Second Chance saves the streak but a miss still ends the combo', player.streak >= 3 && player.combo === 0);

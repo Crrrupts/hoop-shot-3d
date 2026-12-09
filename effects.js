@@ -185,9 +185,9 @@ const Effects = (function () {
             stompClock += dt;
             if (stompClock >= 0.6) { stompClock = 0; sound('stomp'); }
         }
-        // last 10 seconds: a tick every second
+        // last 10 seconds: a clock, tick ... tock, every second (audio.js plays tense music under it)
         const second = Math.ceil(s.timeLeft);
-        if (playing && !s.buzzer && second <= 10 && second !== lastTick) { lastTick = second; sound('tick'); }
+        if (playing && !s.buzzer && second <= 10 && second !== lastTick) { lastTick = second; sound('tick', { tock: second % 2 === 0 }); }
 
         // balls: trails, fire and squash
         const live = new Set();
@@ -273,7 +273,7 @@ const Effects = (function () {
         update, dots, ballTrails, timeScale, intense,
         getHype: function () { return hype; },
         getCheer: function () { return cheer; },
-        getShake: function () { return shake; },
+        getShake: function () { return typeof Settings === 'undefined' || Settings.get('shake') ? shake : 0; },     // (the Screen shake setting)
         // multiplies the picture's colors: white normally, red-orange in Inferno
         getTint: function () {
             // Neon Arcade boss: the lights flicker in the last minute
