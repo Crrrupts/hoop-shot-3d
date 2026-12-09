@@ -40,10 +40,12 @@ function wire(me, them) {
         if (name === 'settled' && d.shooter === me.player && d.ball.netId) {
             const info = (d.ball.outcome && d.ball.outcome.info) || {};
             queue.push([them, { t: 'result', id: d.ball.netId, make: !!d.make, swish: !!info.swish, bank: !!info.bank,
-                airball: !d.ball.touchedRim && !d.ball.touchedBoard, points: d.make ? d.ball.scoredPoints || 0 : 0, score: me.player.score }]);
+                airball: !d.ball.touchedRim && !d.ball.touchedBoard, points: d.make ? d.ball.scoredPoints || 0 : 0, score: me.player.score,
+                streak: me.player.streak, best: me.player.bestStreak }]);
         }
         if (name === 'pickstart') queue.push([them, { t: 'pick', n: d.n }]);
-        if (name === 'chose' && d.shooter === me.player) queue.push([them, { t: 'chose', n: me.state.pickNumber, slot: d.slots[0] }]);
+        if (name === 'chose' && d.shooter === me.player) queue.push([them, { t: 'chose', n: me.state.pickNumber, slot: d.slots.join(',') }]);
+        if (name === 'reroll' && d.who === me.player) queue.push([them, { t: 'reroll', n: me.state.pickNumber, slot: d.slot }]);
         if (name === 'localend') me.ended = true;
     });
 }
@@ -57,6 +59,7 @@ function deliver() {
         if (m.t === 'result') to.remoteResult(m);
         if (m.t === 'pick') to.remotePick(m.n);
         if (m.t === 'chose') to.remoteChoose(m.n, m.slot);
+        if (m.t === 'reroll') to.remoteReroll(m.n, m.slot);
     }
 }
 function run(seconds) {
@@ -135,5 +138,77 @@ const mirror = { win: 'lose', lose: 'win', tie: 'tie' };
 check('end: the results mirror each other', A.state.mode === 'gameover' && B.state.mode === 'gameover' && mirror[A.state.result] === B.state.result,
     `${A.state.result} / ${B.state.result}`);
 check('end: the final scores agree', A.player.score === B.rival.score && B.player.score === A.rival.score);
+
+// ---------- Match modifiers ----------
+const Mods = require('../modifiers.js');
+const mod = (id) => Mods.LIST.find((m) => m.id === id);
+// a new match with a modifier already showing (as if it had just been revealed)
+function newMatch(seed, id) {
+    queue.length = 0;
+    A.ended = B.ended = false;
+    const c = { mode: 'online', court: 'home', seed: seed, length: 120, moneyRackAt: 0 };
+    A.start(Object.assign({ online: { role: 'host' }, home: 'player', rivalName: 'Guest', moneySpot: 2, moneySpot2: 4 }, c));
+    B.start(Object.assign({ online: { role: 'guest' }, home: 'rival', rivalName: 'Host', moneySpot: 4, moneySpot2: 2 }, c));
+    A.state.modifierAt = 0; B.state.modifierAt = 0;
+    if (id) { A.useModifier(mod(id)); B.useModifier(mod(id)); }
+}
+function pickNow() {
+    A.state.nextPickAt = A.state.elapsed;
+    run(1 / 30);
+}
+check('modifiers: online matches roll one (from the seed, the same on both)', (() => {
+    newMatch(777, null);
+    return A.state.modifierAt === B.state.modifierAt;
+})());
+let allRolled = true;
+for (let s = 1; s < 40; s++) {
+    const c = { mode: 'online', court: 'home', seed: s * 1013, length: 120, moneyRackAt: 0 };
+    A.start(Object.assign({ online: { role: 'host' } }, c)); B.start(Object.assign({ online: { role: 'guest' } }, c));
+    if (A.state.modifierAt === 0 || A.state.modifierAt !== B.state.modifierAt) allRolled = false;
+}
+check('modifiers: every online match has one, at the same pick on both', allRolled);
+
+// Double: 4 cards each, take 2
+newMatch(9001, 'double');
+pickNow();
+const hp = A.state.pick, gp = B.state.pick;
+check('Double: four cards each, the same on both computers', !!hp.buff2 && hp.buff2.id === gp.p2.buff2.id && hp.sabotage2.id === gp.p2.sabotage2.id && gp.buff2.id === hp.p2.buff2.id);
+A.choosePick('buff'); A.choosePick('sabotage2');
+B.choosePick('sabotage'); B.choosePick('buff2');
+deliver();
+check('Double: both took two and are playing again', A.state.mode === 'playing' && B.state.mode === 'playing' && A.player.cardsUsed.length === 2 && B.rival.cardsUsed.length === 2);
+check('Double: the same cards landed on both computers', effects(A.player) === effects(B.rival) && effects(B.player) === effects(A.rival),
+    `${effects(A.player)} / ${effects(B.rival)} | ${effects(B.player)} / ${effects(A.rival)}`);
+
+// Take a Chance: both reroll at the same moment
+newMatch(4242, 'chance');
+pickNow();
+A.rerollPick('buff');
+B.rerollPick('sabotage');                          // (before either hears about the other)
+deliver();
+const sameCard = (x, y) => (x && x.id) === (y && y.id);
+check('Take a Chance: both rerolls come out the same on both computers',
+    sameCard(A.state.pick.buff, B.state.pick.p2.buff) && sameCard(B.state.pick.sabotage, A.state.pick.p2.sabotage),
+    `${A.state.pick && A.state.pick.buff && A.state.pick.buff.id} vs ${B.state.pick && B.state.pick.p2.buff && B.state.pick.p2.buff.id}`);
+if (A.state.mode === 'picking') A.choosePick(A.state.pick.sabotage ? 'sabotage' : 'buff');
+if (B.state.mode === 'picking') B.choosePick(B.state.pick.buff ? 'buff' : 'sabotage');
+deliver();
+check('Take a Chance: the picks finish on both', A.state.mode === 'playing' && B.state.mode === 'playing' && effects(A.player) === effects(B.rival) && effects(B.player) === effects(A.rival));
+
+// Right Is Wrong: a make counts as a miss, on both computers alike
+newMatch(5150, 'rightwrong');
+greenShot(B); run(3.5);
+check('Right Is Wrong: the guest\'s make is a miss on both', B.player.made === 0 && A.rival.made === 0 && B.player.attempts === 1 && A.rival.attempts === 1);
+B.shoot(5, 0, 0); run(3.5);
+check('Right Is Wrong: and a miss scores, on both', B.player.made === 1 && A.rival.made === 1 && B.player.score === A.rival.score && B.player.score > 0);
+
+// Streak: the longest streak decides, so both computers need both streaks
+newMatch(6006, 'streak');
+greenShot(B); run(0.6); greenShot(B); run(3.5);
+check('Streak: the guest\'s best streak is the same on both', B.player.bestStreak === 2 && A.rival.bestStreak === 2);
+check('Streak: overtime only with a tied best streak', A.overtimeDue() === (A.player.bestStreak === A.rival.bestStreak));
+newMatch(6007, 'crunch');
+A.player.score = 80;
+check('Crunch Time: always overtime, however far ahead', A.overtimeDue() === true);
 
 finish();

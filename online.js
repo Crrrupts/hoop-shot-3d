@@ -16,6 +16,11 @@
 //     host's first), each person chooses on their own screen, the choice is
 //     sent across, and both games give out both players' cards in the same
 //     order, so every sabotage, Shield and Double lands the same on both.
+//   - Match modifiers: both games roll the same one at the same pick (from
+//     the seed). Double sends both choices; Take a Chance sends each reroll
+//     (each player rerolls from their own stream); Right Is Wrong is turned
+//     around once, by the shooter's game; the Streak and Crunch Time rules
+//     decide overtime on the host (with both best streaks, sent with every result).
 //   - Both play on the host's difficulty, and the guest's crowd meter
 //     follows the host's (sent with the clock), so the green windows match.
 // No pause (the other player's game goes on), and no gold, XP or
@@ -88,7 +93,7 @@ const Online = (function () {
             const info = (d.ball.outcome && d.ball.outcome.info) || {};
             Net.send({ t: 'result', id: d.ball.netId, make: !!d.make, swish: !!info.swish, bank: !!info.bank,
                 airball: !d.ball.touchedRim && !d.ball.touchedBoard, points: d.make ? (d.ball.scoredPoints || 0) : 0,
-                score: Game.player.score });
+                score: Game.player.score, streak: Game.player.streak, best: Game.player.bestStreak });
         }
         // my clock is over and my balls have landed
         if (name === 'localend') {
@@ -99,10 +104,12 @@ const Online = (function () {
         // power-up picks: the host's game starts each one; your choice goes across
         if (name === 'pickstart') Net.send({ t: 'pick', n: d.n });
         if (name === 'chose' && d.shooter === Game.player) {
-            Net.send({ t: 'chose', n: Game.state.pickNumber, slot: d.slots[0] });
+            Net.send({ t: 'chose', n: Game.state.pickNumber, slot: d.slots.join(',') });     // (two with the Double modifier)
             const pick = Game.state.pick;
             if (pick && !pick.done.rival) document.getElementById('pick-title').textContent = `Waiting for ${Net.state.them} to pick...`;
         }
+        // Take a Chance: your rerolls go across (the other player's come back as theirs)
+        if (name === 'reroll' && d.who === Game.player) Net.send({ t: 'reroll', n: Game.state.pickNumber, slot: d.slot });
         // what the other player picked
         if (name === 'powerup' && d.user === Game.rival) {
             showToast(`${Game.rival.name} picked ${d.card.name}` + (d.card.side === 'sabotage' ? ' on you!' : ''), d.card.side);
@@ -116,6 +123,7 @@ const Online = (function () {
     Net.on('clock', (m) => { if (inMatch()) Game.syncClock(m.timeLeft, m.overtime, m.fans); });
     Net.on('pick', (m) => { if (!isHost() && inMatch()) Game.remotePick(m.n); });
     Net.on('chose', (m) => { if (Game.state.online) Game.remoteChoose(m.n, m.slot); });
+    Net.on('reroll', (m) => { if (Game.state.online) Game.remoteReroll(m.n, m.slot); });
     Net.on('done', (m) => { if (isHost() && inMatch()) { guestScore = m.score; decide(); } });
     Net.on('overtime', () => { if (!isHost() && inMatch()) Game.beginOvertime(); });
     Net.on('end', (m) => { if (!isHost() && inMatch()) Game.finish(undefined, m.hostScore); });
@@ -127,11 +135,12 @@ const Online = (function () {
     });
 
     // Host: once both clocks are done, it is overtime (within 10 points, first
-    // time only) or the end
+    // time only, or what the match modifier says) or the end
     function decide() {
         if (!hostDone || guestScore === null) return;
         const me = Game.player.score;
-        const close = Math.abs(me - guestScore) <= Game.SETTINGS.overtimeMargin && !Game.state.overtime;
+        Game.rival.score = guestScore;
+        const close = Game.overtimeDue();
         hostDone = false;
         const them = guestScore;
         guestScore = null;

@@ -44,8 +44,9 @@ check('match: a shot is accepted', ok({ t: 'shot', id: 1, spot: 3, points: 2, po
 check('match: a shot with a broken position is ignored', !ok({ t: 'shot', id: 1, spot: 3, points: 2, pos: [0, 2], vel: [0, 4, -6], wind: [0, 0, 0] }) &&
     !ok({ t: 'shot', id: 1, spot: 3, points: 2, pos: [0, 'x', 5], vel: [0, 4, -6], wind: [0, 0, 0] }) &&
     !ok({ t: 'shot', id: 1, spot: 3, points: 2, pos: [0, 2, 5], vel: [0, 4, 1e9], wind: [0, 0, 0] }));
-check('match: a result is accepted', ok({ t: 'result', id: 1, make: true, swish: false, bank: false, airball: false, points: 2, score: 14 }));
-check('match: a result with a made-up kind of make is ignored', !ok({ t: 'result', id: 1, make: 'yes', swish: false, bank: false, airball: false, points: 2, score: 14 }));
+check('match: a result is accepted', ok({ t: 'result', id: 1, make: true, swish: false, bank: false, airball: false, points: 2, score: 14, streak: 3, best: 5 }));
+check('match: a result with a made-up kind of make is ignored', !ok({ t: 'result', id: 1, make: 'yes', swish: false, bank: false, airball: false, points: 2, score: 14, streak: 3, best: 5 }));
+check('modifiers: a reroll is accepted', ok({ t: 'reroll', n: 3, slot: 'buff2' }));
 check('match: a start without the difficulty is ignored (an older game)', !ok(Object.assign({}, start, { difficulty: undefined })));
 check('match: clock, done, overtime, end and rematch are accepted', ok({ t: 'clock', timeLeft: 88.2, overtime: false, fans: -0.4 }) &&
     ok({ t: 'done', score: 40 }) && ok({ t: 'overtime' }) && ok({ t: 'end', hostScore: 40, guestScore: 31 }) && ok({ t: 'rematch' }));

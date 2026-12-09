@@ -16,7 +16,7 @@
 // gold, XP or leaderboard entries (so nobody can farm them).
 
 const Net = (function () {
-    const PROTOCOL = 3;                                       // 2: online matches; 3: power-ups, shared difficulty and crowd
+    const PROTOCOL = 4;                                       // 2: online matches; 3: power-ups, shared difficulty and crowd; 4: match modifiers
     const PREFIX = 'hoopshot3d-v' + PROTOCOL + '-';         // a room code's id on the PeerJS server
     const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';  // no 0 / O or 1 / I / L to mix up
     const CODE_LENGTH = 5;
@@ -36,10 +36,11 @@ const Net = (function () {
         // a shot: where it left the hands (relative to the shooter's own hoop), its speed and the wind on it
         shot:  { id: 'number', spot: 'number', points: 'number', pos: 'vec3', vel: 'vec3', wind: 'vec3' },
         // that shot's result, as the shooter's own game decided it, and their new total
-        result: { id: 'number', make: 'boolean', swish: 'boolean', bank: 'boolean', airball: 'boolean', points: 'number', score: 'number' },
+        result: { id: 'number', make: 'boolean', swish: 'boolean', bank: 'boolean', airball: 'boolean', points: 'number', score: 'number', streak: 'number', best: 'number' },
         clock: { timeLeft: 'number', overtime: 'boolean', fans: 'number' },     // host -> guest, every second (fans: the crowd meter, + = the host's side)
         pick:  { n: 'number' },                               // host -> guest: power-up pick number n starts now
-        chose: { n: 'number', slot: 'string' },               // my choice at pick n: 'buff', 'sabotage' or 'skip'
+        chose: { n: 'number', slot: 'string' },               // my choice at pick n: 'buff', 'sabotage', 'skip' ... (two with the Double modifier: 'buff,sabotage2')
+        reroll: { n: 'number', slot: 'string' },              // Take a Chance: I rerolled this card at pick n
         done:  { score: 'number' },                           // guest -> host: my clock is over and my balls have landed
         overtime: {},                                         // host -> guest: it was close, one minute more
         end:   { hostScore: 'number', guestScore: 'number' },  // host -> guest: the final score

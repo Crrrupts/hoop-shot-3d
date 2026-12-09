@@ -716,7 +716,8 @@ const Game = (function () {
         while (shooter.queue.length && shooter.queue[0].outcome) {
             const ball = shooter.queue.shift();
             // the Right Is Wrong match modifier: makes count as misses and misses as makes
-            const make = hasMod('rightwrong') ? !ball.outcome.make : ball.outcome.make;
+            // (online the other computer already turned the opponent's result around)
+            const make = hasMod('rightwrong') && !isRemote(ball) ? !ball.outcome.make : ball.outcome.make;
             if (make) basket(ball, ball.outcome.make ? ball.outcome.info : { swish: false, bank: false });
             else miss(ball);
             // every counted shot, whatever power-ups did to it (online.js sends your results from this)
@@ -821,8 +822,26 @@ const Game = (function () {
             ball.netAirball = m.airball;
             settle(rival);
         }
-        // their computer's total is the real one
-        if (rival.score !== m.score) { rival.score = m.score; showScores(); }
+        // their computer's total, streak and best streak are the real ones
+        // (the Streak modifier decides the game on the best streak)
+        if (isFinite(m.streak) && m.streak >= 0) rival.streak = Math.round(m.streak);
+        if (isFinite(m.best) && m.best >= 0) rival.bestStreak = Math.round(m.best);
+        if (rival.score !== m.score) rival.score = m.score;
+        showScores();
+    }
+    // Is the game close enough for overtime? (the host asks once both clocks
+    // are done; the same rule as a normal game's end, with the modifiers)
+    function overtimeDue() {
+        if (state.overtime) return false;
+        if (hasMod('crunch')) return true;                                          // Crunch Time: always overtime
+        if (hasMod('streak')) return player.bestStreak === rival.bestStreak;         // Streak: only a tied longest streak goes on
+        return Math.abs(player.score - rival.score) <= SETTINGS.overtimeMargin;
+    }
+    // Online, Take a Chance: the other player rerolled one of their cards
+    function remoteReroll(n, slot) {
+        if (!state.online || state.mode !== 'picking' || state.pickNumber !== n) return;
+        if (['buff', 'sabotage', 'buff2', 'sabotage2'].indexOf(slot) < 0) return;
+        rerollPick(slot, rival);
     }
     // The guest's clock follows the host's (sent every second), and so does the
     // crowd meter (fans: the host's number, + = the host's side = the guest's rival)
@@ -1288,6 +1307,13 @@ const Game = (function () {
         if (state.twist === 'tutorialRace' && state.overtime && !PU.has(player, 'placeholder')) state.pick.buff = PU.byId('placeholder');
         // two players: Player 2 gets their own cards; the game waits for both players
         if (both) state.pick.p2 = theirsFirst || dealCards(pickRow(rival), random, extra);
+        if (state.online) {
+            // Take a Chance online: the host's rerolls and the guest's come from two streams of
+            // their own (both rerolling at once would otherwise draw in a different order on each computer)
+            const base = state.seed + state.pickNumber * 7919;
+            state.pick.rerollRandom = guest ? { player: seededRandom(base + 2), rival: seededRandom(base + 1) }
+                : { player: seededRandom(base + 1), rival: seededRandom(base + 2) };
+        }
         // online: a choice the other computer sent before this pick started here
         const early = state.pendingChoices.filter((c) => c.n === state.pickNumber);
         state.pendingChoices = [];
@@ -1308,10 +1334,15 @@ const Game = (function () {
         startPick();
     }
     // Online: the other player's choice at pick n ('buff', 'sabotage' or 'skip')
+    // (slot: one choice, or two joined by a comma when the Double modifier gives two)
     function remoteChoose(n, slot) {
-        if (!state.online || ['buff', 'sabotage', 'skip'].indexOf(slot) < 0) return;
-        if (state.mode === 'picking' && state.pickNumber === n) choosePick(slot, rival);
-        else if (n > state.pickNumber) state.pendingChoices.push({ n: n, slot: slot });     // it got here first
+        if (!state.online) return;
+        const slots = String(slot).split(',');
+        if (!slots.length || slots.length > 2 || slots.some((s) => ['buff', 'sabotage', 'buff2', 'sabotage2', 'skip', 'lost'].indexOf(s) < 0)) return;
+        for (const s of slots) {
+            if (state.mode === 'picking' && state.pickNumber === n) choosePick(s, rival);
+            else if (n > state.pickNumber) state.pendingChoices.push({ n: n, slot: s });     // it got here first
+        }
     }
 
     // slot is 'buff' (left card) or 'sabotage' (right card), 'buff2' or
@@ -1370,7 +1401,8 @@ const Game = (function () {
         if (!cards || state.pick.done[key] || !cards[slot] || cards.rerolled[slot] || state.pick.chosen[key].includes(slot)) return;
         cards.rerolled[slot] = true;
         const old = cards[slot];
-        const next = PU.rollCard(old.side, cards.row, null, state.pick.random);
+        // (online each player rerolls from their own stream, so it does not matter whose comes first)
+        const next = PU.rollCard(old.side, cards.row, null, state.pick.rerollRandom ? state.pick.rerollRandom[key] : state.pick.random);
         const higher = next && PU.RARITIES.indexOf(next.rarity) > PU.RARITIES.indexOf(old.rarity);
         cards[slot] = higher ? next : null;
         emit('reroll', { who: who || player, slot: slot, card: cards[slot], old: old });
@@ -1635,7 +1667,8 @@ const Game = (function () {
         state.seed = options.seed !== undefined ? options.seed : Math.floor(Math.random() * SEED_RANGE);
         // the match modifier: Quick Match and 2 Players only (and the daily challenge and challenge
         // codes, which are Quick Matches). Which pick it shows up at is chosen now, in secret.
-        const modifierModes = ['quick', 'versus', 'daily', 'challenge'];
+        // (online: both computers roll the same modifier and pick from the shared seed)
+        const modifierModes = ['quick', 'versus', 'daily', 'challenge', 'online'];
         state.modifier = null;
         state.crunchHalf = false;      // Crunch Time: the 30-second legendary has not been given
         state.permanentCards = false;
@@ -1978,7 +2011,7 @@ const Game = (function () {
         throwBall, applyCard, choosePick, opponentOf, setCourt, forcePick, clearBalls, quit, pause, resume, tutorialMoneySpot, seededRandom,
         timeLeftFor, clockRunning, canShoot, windFor, slipFor, stormFor, viewLooks, meterSpeed, meterBands, meterMods,
         rerollPick, useModifier, hasMod, makeAllPermanent, spotList, contestDone,
-        remoteShot, remoteResult, syncClock, beginOvertime, finish, remotePick, remoteChoose
+        remoteShot, remoteResult, syncClock, beginOvertime, finish, remotePick, remoteChoose, remoteReroll, overtimeDue
     };
     return api;
 })();
