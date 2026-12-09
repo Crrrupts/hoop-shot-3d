@@ -1,6 +1,6 @@
 # Hoop Shot 3D — Design Bible
 
-Exported Nov 11, 2026 from the live doc: https://claude.ai/artifact/PtSqWJ1oB9T9DCjnBMMoy2. This repo copy was updated on Nov 12, 2026 to match the code on `main`: rule numbers were corrected, and the table below says what is built and what is still only an idea. Newer decisions are in [next-steps.md](next-steps.md), which wins where the two disagree.
+Exported Nov 11, 2026 from the live doc: https://claude.ai/artifact/PtSqWJ1oB9T9DCjnBMMoy2. This repo copy was updated on Nov 12, 2026 to match the code on `main` (and again on Dec 9 for power-ups v2, online play, Settings, sound and the 3-Point Contest): rule numbers were corrected, and the table below says what is built and what is still only an idea. Newer decisions are in [next-steps.md](next-steps.md), which wins where the two disagree.
 
 ## What is built
 
