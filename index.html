@@ -33,8 +33,10 @@
                 <span id="race-right" class="race-score">0</span>
                 <div id="race-lead">TIED</div>
             </div>
-            <!-- The 3-Point Contest: each shooter's 25 balls on 5 racks (ui.js updateRacks) -->
+            <!-- The 3-Point Contest: the shooter's 25 balls on 5 racks (ui.js updateRacks) -->
             <div id="rack-display"></div>
+            <!-- ...and while watching an AI shooter: who it is, and a button to skip the rest of the turn -->
+            <div id="contest-watching"><span id="contest-watching-name"></span> <button id="contest-skip-turn">Skip (S)</button></div>
             <div id="camera-display">Camera: Shooter (C to switch)</div>
             <div id="court-display"></div>
             <div id="wind-display"></div>
@@ -296,18 +298,66 @@
             <h2>Minigames</h2>
             <div class="minigame" id="minigame-threes">
                 <h3>3-Point Contest</h3>
-                <p>5 racks of 5 balls behind the 3-point line, 60 seconds on the clock. A make is worth 1. The last ball on every rack is a money ball worth 2, and every ball on your money rack is worth 2, so 34 is a perfect round. No power-ups, just shooting.</p>
+                <p>Six shooters, one rack at a time. Everyone shoots 5 racks of 5 balls from a step behind the 3-point line, 60 seconds each. A make is worth 1. The last ball on every rack is a money ball worth 2, and every ball on your money rack is worth 2, so 34 is a perfect round. The top 3 of round 1 shoot the final; the best final score wins.</p>
+                <p class="small">It is a long way out: the green window sits high on the meter, the meter fills a little faster and your aim sways. No power-ups.</p>
                 <label>Players <select id="threes-players">
-                    <option value="1">1 player, against the computer</option>
-                    <option value="2">2 players, split screen</option>
+                    <option value="1">Just me, against 5 AI shooters</option>
+                    <option value="2">2 players taking turns, against 4 AI shooters</option>
                 </select></label>
-                <label>Money rack <select id="threes-money1"></select></label>
+                <label><span id="threes-money1-label">Money rack</span> <select id="threes-money1"></select></label>
                 <label id="threes-money2-row">Player 2's money rack <select id="threes-money2"></select></label>
                 <label>Court <select id="threes-court"></select></label>
-                <p class="small" id="threes-keys">The Difficulty slider under the game sets how well the computer shoots.</p>
+                <p class="small" id="threes-keys">The AI shooters are rolled at random: some cold, some good, some sharpshooters. The Difficulty slider under the game makes the field weaker or stronger.</p>
                 <button id="threes-play" class="big">Start the Contest</button>
             </div>
             <button class="back-btn">Back</button>
+        </div>
+
+        <!-- The 3-Point Contest between turns: the standings and who is up (tournament.js) -->
+        <div class="screen" id="screen-contest">
+            <h2 id="contest-title">Round 1</h2>
+            <p class="small" id="contest-sub"></p>
+            <table id="contest-table"></table>
+            <p id="contest-note"></p>
+            <p id="contest-up"></p>
+            <div class="contest-buttons">
+                <button id="contest-shoot" class="big">Shoot</button>
+                <button id="contest-watch" class="big">Watch</button>
+                <button id="contest-skip">Skip</button>
+                <button id="contest-skip-all">Skip to my turn</button>
+            </div>
+            <button id="contest-quit">Leave the contest</button>
+        </div>
+
+        <!-- The end of the 3-Point Contest: the champion and the podium (tournament.js) -->
+        <div class="screen" id="screen-champion">
+            <div id="champ-rays"></div>
+            <div id="champ-confetti"></div>
+            <svg id="champ-trophy" viewBox="0 0 120 150" aria-hidden="true">
+                <defs>
+                    <linearGradient id="trophy-gold" x1="0" x2="1">
+                        <stop offset="0" stop-color="#b9851f"/><stop offset="0.45" stop-color="#ffe08a"/><stop offset="1" stop-color="#a8741a"/>
+                    </linearGradient>
+                </defs>
+                <circle cx="60" cy="26" r="20" fill="#e2742b" stroke="#5a2a0c" stroke-width="2"/>
+                <path d="M40 26 H80 M60 6 V46 M46 11 Q56 26 46 41 M74 11 Q64 26 74 41" fill="none" stroke="#5a2a0c" stroke-width="2"/>
+                <path d="M28 50 H92 L86 84 Q80 100 60 102 Q40 100 34 84 Z" fill="url(#trophy-gold)" stroke="#7a5412" stroke-width="2"/>
+                <path d="M30 56 Q12 58 16 74 Q20 86 36 86" fill="none" stroke="url(#trophy-gold)" stroke-width="6"/>
+                <path d="M90 56 Q108 58 104 74 Q100 86 84 86" fill="none" stroke="url(#trophy-gold)" stroke-width="6"/>
+                <rect x="54" y="102" width="12" height="18" fill="url(#trophy-gold)"/>
+                <rect x="36" y="120" width="48" height="10" rx="2" fill="url(#trophy-gold)" stroke="#7a5412" stroke-width="1.5"/>
+                <rect x="28" y="130" width="64" height="14" rx="2" fill="#2a1d0c"/>
+                <text x="60" y="141" text-anchor="middle" font-size="9" font-weight="bold" fill="#ffd27a">3PT</text>
+            </svg>
+            <p id="champ-kicker"></p>
+            <h1 id="champ-name"></h1>
+            <p id="champ-line"></p>
+            <div id="champ-podium"></div>
+            <p id="champ-reward"></p>
+            <div class="contest-buttons">
+                <button id="champ-again" class="big">New contest</button>
+                <button id="champ-menu">Main menu</button>
+            </div>
         </div>
 
         <div class="screen" id="screen-boards">
@@ -525,6 +575,7 @@
     <script src="renderer.js"></script>
     <script src="replay.js"></script>
     <script src="menus.js"></script>
+    <script src="tournament.js"></script>
     <script src="main.js"></script>
 </body>
 

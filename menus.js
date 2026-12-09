@@ -155,8 +155,9 @@ const Menus = (function () {
     });
 
     // ---------- Minigames: the 3-Point Contest ----------
-    // One player against the computer, or two on one keyboard in split screen.
-    // Each player picks a money rack (every ball there is worth 2).
+    // A contest of 6 shooters (tournament.js): you against 5 AI shooters, or
+    // two people taking turns against 4. Each person picks a money rack
+    // (every ball there is worth 2).
     const RACK_NAMES = ['1: left corner', '2: left wing', '3: top', '4: right wing', '5: right corner'];
     for (const select of [$('threes-money1'), $('threes-money2')]) {
         RACK_NAMES.forEach((name, i) => select.add(new Option(name, i + 1)));
@@ -166,18 +167,18 @@ const Menus = (function () {
     function showThreesPlayers() {
         const two = $('threes-players').value === '2';
         $('threes-money2-row').style.display = two ? '' : 'none';
-        $('threes-keys').textContent = two
-            ? 'Player 1: mouse and Space, on the left. Player 2: arrow keys and Enter, on the right.'
-            : 'The Difficulty slider under the game sets how well the computer shoots.';
+        $('threes-money1-label').textContent = two ? "Player 1's money rack" : 'Money rack';
     }
     $('threes-players').addEventListener('change', showThreesPlayers);
     showThreesPlayers();
     $('threes-play').addEventListener('click', () => {
-        Cards.previewBall = null;
-        document.activeElement.blur();          // so Enter (Player 2's shoot key) does not press a button
-        Game.start({ mode: 'threes', twoPlayer: $('threes-players').value === '2', court: $('threes-court').value,
-            moneySpot: Number($('threes-money1').value), moneySpot2: Number($('threes-money2').value) });
+        const two = $('threes-players').value === '2';
+        const humans = two
+            ? [{ name: 'Player 1', moneyRack: Number($('threes-money1').value) }, { name: 'Player 2', moneyRack: Number($('threes-money2').value) }]
+            : [{ name: Leaderboards.getName() || 'You', moneyRack: Number($('threes-money1').value) }];
+        Tournament.begin({ humans: humans, court: $('threes-court').value, difficulty: difficultyName() });
     });
+    function difficultyName() { return typeof getDifficultySettings === 'function' ? getDifficultySettings().name : 'Medium'; }
 
     // ---------- Campaign map ----------
     function stars(n) { return '★'.repeat(n) + '☆'.repeat(3 - n); }
@@ -218,6 +219,7 @@ const Menus = (function () {
     // A buzzer-beater or game-winner first gets an instant replay (replay.js);
     // the results come when it ends or is skipped.
     window.showGameOver = function () {
+        if (Game.state.contest) { Tournament.turnOver(); return; }     // a 3-Point Contest turn: back to the standings
         if (!Replay.playFinal(showResults)) showResults();
     };
     function showResults() {
@@ -232,17 +234,6 @@ const Menus = (function () {
             $('result-title').textContent = { win: 'Player 1 Wins!', lose: 'Player 2 Wins!', tie: 'Tie Game' }[s.result];
             $('result-score').textContent = `P1 ${player.score} - ${rival.score} P2 | ` +
                 `P1 ${player.made}/${player.attempts} (${pct}%), P2 ${rival.made}/${rival.attempts} (${pct2}%)`;
-        }
-        // the 3-Point Contest: out of 34, and how many of the 25 balls went in
-        if (s.contest) {
-            const of = (shooter) => `${shooter.made}/${shooter.attempts}`;
-            if (s.twoPlayer) {
-                $('result-score').textContent = `P1 ${player.score} - ${rival.score} P2 (out of 34) | P1 made ${of(player)}, P2 made ${of(rival)}`;
-            } else {
-                $('result-title').textContent = { win: 'You Win the Contest!', lose: `${rival.name} Wins the Contest`, tie: 'Tie Contest' }[s.result];
-                $('result-score').textContent = `You ${player.score} - ${rival.score} ${rival.name} (out of 34) | ` +
-                    `you made ${of(player)} (${pct}%), best streak ${player.bestStreak}`;
-            }
         }
         // the Streak match modifier: the longest streak won, not the score
         if (s.modifier && s.modifier.id === 'streak') {
@@ -716,6 +707,7 @@ const Menus = (function () {
     const pauseOverlay = $('pause-overlay');
     function pauseGame() {
         if (!Game.pause()) return;
+        $('pause-restart').style.display = Game.state.contest ? 'none' : '';      // no do-overs in the 3-Point Contest
         // drop any shot being charged, so letting go of Space later does not throw
         charging = false; power = 0; updatePowerMeter(0);
         charging2 = false; power2 = 0;

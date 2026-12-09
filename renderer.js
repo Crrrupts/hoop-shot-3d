@@ -983,7 +983,7 @@
         for (const ball of scene.balls) drawBall(ball);
         drawShooter(scene.state.player);
         if (viewClone) drawShooter(viewClone, Game.SETTINGS.cloneSide);         // Clone: only in its owner's view
-        drawShooter(scene.state.rival);
+        if (!scene.state.contest) drawShooter(scene.state.rival);     // (the 3-Point Contest: one shooter on the court)
 
         // 4. see-through things last, without writing depth
         gl.enable(gl.BLEND);
@@ -1052,7 +1052,7 @@
         for (const hoop of scene.hoops) drawHoop(hoop, time);
         for (const ball of scene.balls) drawBall(ball);
         drawShooter(scene.state.player);
-        drawShooter(scene.state.rival);
+        if (!scene.state.contest) drawShooter(scene.state.rival);     // (the 3-Point Contest: one shooter on the court)
         gl.frontFace(gl.CCW);
         gl.disable(gl.BLEND);
         gl.uniform1f(uniform.uFade, 1);

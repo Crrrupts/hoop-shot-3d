@@ -149,8 +149,10 @@ const Shooter = (function () {
     };
 
     // A shooter's look. Yours uses the skin tone and hair style saved with
-    // your progress (cards.js); the rival's is fixed.
+    // your progress (cards.js); the rival's is fixed. In the 3-Point Contest
+    // an AI contestant shoots as you, in its own look (shooter.look).
     function lookOf(shooter) {
+        if (shooter.look) return Object.assign({ hairStyle: 'short' }, LOOKS.rival, shooter.look);
         const look = Object.assign({ hairStyle: 'short' }, LOOKS[shooter.id] || LOOKS.rival);
         if (shooter.id === 'player' && typeof Cards !== 'undefined') {
             const chosen = Cards.getSave().shooter;

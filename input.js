@@ -301,11 +301,11 @@ document.addEventListener('mousemove', (e) => {
 // Clicking the game locks the pointer. A match also locks it when it starts
 // (main.js), except in the sandbox, where you need the mouse for the panel.
 gameCanvas.addEventListener('mousedown', () => {
-    if (typeof Game !== 'undefined' && Game.state.mode === 'playing') lockPointer();
+    if (typeof Game !== 'undefined' && Game.state.mode === 'playing' && !Game.state.contestAI) lockPointer();
 });
 // After a power-up pick the lock comes back at your next key press
 document.addEventListener('keydown', () => {
-    if (wantLock && typeof Game !== 'undefined' && Game.state.mode === 'playing') { wantLock = false; lockPointer(); }
+    if (wantLock && typeof Game !== 'undefined' && Game.state.mode === 'playing' && !Game.state.contestAI) { wantLock = false; lockPointer(); }
 });
 // When the lock ends, carry on from where the crosshair is
 document.addEventListener('pointerlockchange', () => {

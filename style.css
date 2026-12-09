@@ -1332,8 +1332,10 @@ body.replaying-small #rival-view-label { display: none; }
 /* The racks under the race bar: one row per shooter, 5 racks of 5 balls */
 #rack-display { display: none; margin: 2px auto 4px; }
 .contest #rack-display { display: block; }
-.contest #fan-meter, .contest #hype-row, .contest #streak-hint { display: none; }    /* no crowd swings or streak bonuses in the contest */
+.contest #fan-meter, .contest #hype-row, .contest #streak-hint,
+.contest #race-bar, .contest #rival-display, .contest #rival-view { display: none; }    /* no crowd swings or streak bonuses in the contest */
 .rack-row { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 3px 0; }
+.contest .rack-name { display: none; }      /* one shooter per turn: the name is in the score box */
 .rack-name { width: 46px; text-align: right; font-size: 11px; font-weight: bold; color: #ddd; text-shadow: 0 1px 3px #000; }
 .rack { display: flex; gap: 3px; padding: 2px 3px; border-radius: 8px; }
 .rack.money-rack { background: rgba(255, 210, 122, 0.22); }
@@ -1354,3 +1356,80 @@ body.replaying-small #rival-view-label { display: none; }
 .minigame h3 { margin: 0 0 6px; }
 .minigame label { display: block; margin: 8px 0; }
 .minigame .big { display: block; margin: 12px auto 0; }
+
+/* ---------- 3-Point Contest: turns, standings and the champion ---------- */
+/* While watching an AI shooter: who it is and a Skip button; no crosshair or meter */
+#contest-watching { display: none; margin: 4px auto 0; font-size: 13px; font-weight: bold; color: #fff3c4; text-shadow: 0 1px 3px #000; }
+.spectating #contest-watching { display: block; }
+#contest-skip-turn { pointer-events: auto; font-size: 12px; padding: 2px 12px; margin-left: 6px; cursor: pointer; }
+.spectating .crosshair, .spectating .aim-dot, .spectating #power-meter-container { display: none !important; }
+
+/* The standings between turns */
+#contest-table { border-collapse: collapse; min-width: 520px; font-size: 15px; }
+#contest-table th { font-size: 12px; color: #bbb; font-weight: normal; padding: 2px 10px; text-align: left; }
+#contest-table td { padding: 5px 10px; text-align: left; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+#contest-table td:first-child { width: 24px; color: #ffd27a; font-weight: bold; text-align: right; }
+#contest-table tr.up td { background: rgba(255, 210, 122, 0.14); }
+#contest-table tr.human td:nth-child(2) { font-weight: bold; }
+#contest-table tr.out td { opacity: 0.45; }
+.you-tag { font-size: 10px; padding: 1px 5px; border-radius: 3px; background: #3fcf6f; color: #10240f; vertical-align: 2px; }
+#contest-note { color: #fff3c4; min-height: 20px; max-width: 600px; }
+#contest-up { font-size: 18px; font-weight: bold; margin-top: 6px; }
+.contest-buttons { display: flex; gap: 10px; align-items: center; justify-content: center; }
+#contest-quit { margin-top: 10px; font-size: 13px !important; opacity: 0.8; }
+
+/* The champion: spotlight rays, confetti, the trophy, the name in gold and the podium */
+#screen-champion {
+    position: relative; overflow: hidden; height: 580px; justify-content: center; gap: 4px; border-radius: 8px;
+    background: radial-gradient(ellipse at 50% 28%, #3a2e14 0%, #171a26 55%, #0e1019 100%);
+}
+#champ-rays {
+    position: absolute; left: 50%; top: 34%; width: 1400px; height: 1400px; margin: -700px 0 0 -700px;
+    background: repeating-conic-gradient(from 0deg, rgba(255, 210, 122, 0.13) 0deg 7deg, transparent 7deg 22deg);
+    -webkit-mask-image: radial-gradient(circle, #000 0, transparent 60%);
+    mask-image: radial-gradient(circle, #000 0, transparent 60%);
+    opacity: 0; pointer-events: none;
+}
+#screen-champion.won #champ-rays { opacity: 1; animation: champ-spin 40s linear infinite; }
+#champ-confetti { position: absolute; inset: 0; pointer-events: none; }
+#champ-confetti i {
+    position: absolute; top: -20px; width: 8px; height: 12px; border-radius: 1px;
+    animation: champ-fall linear infinite;
+}
+#champ-confetti i.ribbon { width: 4px; height: 18px; }
+#champ-trophy { width: 104px; height: 130px; position: relative; animation: champ-drop 0.9s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+#screen-champion.won #champ-trophy { filter: drop-shadow(0 0 18px rgba(255, 210, 122, 0.65)); }
+#screen-champion:not(.won) #champ-trophy { width: 70px; height: 88px; filter: saturate(0.5) brightness(0.8); }
+#champ-kicker { color: #ffd27a; font-size: 15px; letter-spacing: 0.04em; position: relative; }
+#champ-name {
+    position: relative; margin: 0 !important; font-size: 50px; font-weight: 900; line-height: 1.05;
+    background: linear-gradient(180deg, #fff6d6 0%, #ffd27a 45%, #c98d24 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.55));
+    animation: champ-pop 0.7s 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+#screen-champion:not(.won) #champ-name { font-size: 34px; }
+#champ-line { position: relative; color: #e8e2d0; max-width: 560px; }
+#champ-podium { position: relative; display: flex; align-items: flex-end; gap: 6px; margin-top: 12px; }
+#champ-podium .step { width: 150px; display: flex; flex-direction: column; align-items: center; animation: champ-rise 0.6s ease-out both; transform-origin: bottom; }
+.step-name { font-weight: bold; font-size: 14px; }
+.step.human .step-name { color: #7dff9b; }
+.step-score { font-size: 22px; font-weight: 900; margin: 1px 0 3px; }
+.step-block {
+    width: 100%; display: flex; align-items: flex-start; justify-content: center; padding-top: 6px;
+    font-size: 26px; font-weight: 900; color: rgba(0, 0, 0, 0.45); border-radius: 4px 4px 0 0;
+}
+.step-1 .step-block { height: 86px; background: linear-gradient(#ffe08a, #c98d24); }
+.step-2 .step-block { height: 62px; background: linear-gradient(#eef1f5, #9aa3ad); }
+.step-3 .step-block { height: 44px; background: linear-gradient(#e7a56a, #9a5a26); }
+#champ-reward { position: relative; color: #ffd34d; font-weight: bold; min-height: 20px; margin-top: 6px !important; }
+#screen-champion .contest-buttons { position: relative; margin-top: 4px; }
+
+@keyframes champ-spin { to { transform: rotate(360deg); } }
+@keyframes champ-fall { to { transform: translateY(640px) rotate(720deg); } }
+@keyframes champ-drop { from { transform: translateY(-260px) scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes champ-pop { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes champ-rise { from { transform: scaleY(0); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+    #screen-champion.won #champ-rays, #champ-trophy, #champ-name, #champ-podium .step { animation: none; }
+}

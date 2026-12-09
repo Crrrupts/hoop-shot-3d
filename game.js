@@ -77,11 +77,14 @@ const Game = (function () {
         { angle:  70, dist: 5.5, points: 3 }    // 5 right corner
     ];
 
-    // The 3-Point Contest (a minigame on the Minigames screen): 5 racks of 5
-    // balls just behind the 3-point line (drawn 5.2 m from the rim). A make is
-    // worth 1, the last ball of each rack (the money ball) 2, and every ball
-    // of the money rack the shooter chose 2: 34 points at most. No power-ups
-    // and no overtime; the clock or the last ball ends it.
+    // The 3-Point Contest (a minigame on the Minigames screen, run by
+    // tournament.js): each shooter in turn shoots 5 racks of 5 balls from a
+    // step behind the 3-point line (drawn 5.2 m from the rim). A make is worth
+    // 1, the last ball of each rack (the money ball) 2, and every ball of the
+    // money rack the shooter chose 2: 34 points at most. No power-ups and no
+    // overtime; the clock or the last ball ends a turn. Shooting from deep is
+    // harder: it takes more power (the green window sits high on the meter,
+    // about 83-93%), the meter fills a little faster and the crosshair sways.
     const CONTEST = {
         length: 60,                 // seconds on the clock
         perRack: 5,                 // balls on each rack
@@ -89,13 +92,14 @@ const Game = (function () {
         moveTime: 1.5,              // after a rack's last ball: jogging to the next rack
         ball: 1,                    // points for a make
         moneyBall: 2,               // ...for a money ball, or any ball of the money rack
-        aiPace: 1.3,                // seconds between the AI contestant's shots
+        meterSpeed: 1.1,            // the power meter fills this much faster than normal
+        sway: 6,                    // the crosshair sways this many pixels each way
         spots: [
-            { angle: -75, dist: 5.7, points: 1 },  // rack 1 left corner
-            { angle: -40, dist: 5.7, points: 1 },  // rack 2 left wing
-            { angle:   0, dist: 5.7, points: 1 },  // rack 3 top
-            { angle:  40, dist: 5.7, points: 1 },  // rack 4 right wing
-            { angle:  75, dist: 5.7, points: 1 }   // rack 5 right corner
+            { angle: -75, dist: 6.3, points: 1 },  // rack 1 left corner
+            { angle: -40, dist: 6.3, points: 1 },  // rack 2 left wing
+            { angle:   0, dist: 6.5, points: 1 },  // rack 3 top (straight on it takes a little less power, so a step farther)
+            { angle:  40, dist: 6.3, points: 1 },  // rack 4 right wing
+            { angle:  75, dist: 6.3, points: 1 }   // rack 5 right corner
         ]
     };
     // The spots in use: the contest's racks or the normal 5 spots
@@ -174,6 +178,7 @@ const Game = (function () {
         practice: false,                // true = no clock, no rival, no picks (tutorial and sandbox)
         twoPlayer: false,               // true = the "rival" is a second person on the same keyboard
         contest: false,                 // true = the 3-Point Contest minigame (see CONTEST)
+        contestAI: null,                // the contest: { accuracy, pace, rackForm, clutch, timer } when the computer shoots this turn
         home: null,                     // the home team: you against the AI; the coin-flip winner in two-player
         fans: 0,                        // the fan meter, -1..1 (see SETTINGS.fans)
         twist: null,                    // a campaign boss's special rule (see campaign.js)
@@ -242,7 +247,7 @@ const Game = (function () {
     const SEED_RANGE = 2176782336;      // 36^6: a seed fits in 6 letters or digits (challenge codes)
     // What your gear cards do (cards.js). No gear in the node tests.
     function gear() {
-        if (typeof Cards !== 'undefined' && !state.twoPlayer) return Cards.gearBonus();    // no gear in two-player
+        if (typeof Cards !== 'undefined' && !state.twoPlayer && !state.contest) return Cards.gearBonus();    // no gear in two-player or the 3-point contest
         return { wobbleScale: 1, rimScale: 1, freeMissChance: 0 };
     }
 
@@ -485,13 +490,15 @@ const Game = (function () {
     // crosshair is drawn, so nothing about a shot is left to chance.
     function aimShake(shooter) {
         const pixels = 16 * PU.power(shooter, 'shaky') + 12 * PU.power(shooter, 'quake') + slipFor(shooter) * 250;
-        return pixels * (shooter === player ? gear().wobbleScale : 1);
+        const sway = state.contest && shooter === player && !state.contestAI ? CONTEST.sway : 0;     // the contest: shooting from deep
+        return pixels * (shooter === player ? gear().wobbleScale : 1) + sway;
     }
 
     // How fast a shooter's power meter fills, times normal (input.js reads it
     // when a charge starts): Steady Hands slows it, Fast Meter speeds it up.
     function meterSpeed(shooter) {
-        return Math.max(0.3, 1 - PU.power(shooter, 'steady')) * (1 + PU.power(shooter, 'fast') + 0.3 * PU.power(shooter, 'quake'));
+        return Math.max(0.3, 1 - PU.power(shooter, 'steady')) * (1 + PU.power(shooter, 'fast') + 0.3 * PU.power(shooter, 'quake')) *
+            (state.contest ? CONTEST.meterSpeed : 1);
     }
 
     // ---------- The fan meter ----------
@@ -822,10 +829,10 @@ const Game = (function () {
         ball.owner.rack[ball.rackBall] = result;
         showRacks();
     }
-    // The HUD's rack display: both shooters' balls, and which are worth double
+    // The HUD's rack display: the shooter's balls, and which are worth double
     function showRacks() {
-        const view = (s) => ({ name: s === player && !state.twoPlayer ? 'YOU' : s.name, rack: s.rack, moneyRack: s.moneySpot });
-        hud('updateRacks', state.contest ? [view(player), view(rival)] : null, CONTEST.perRack);
+        const view = { name: player.name, rack: player.rack, moneyRack: player.moneySpot };
+        hud('updateRacks', state.contest ? [view] : null, CONTEST.perRack, !!state.contestAI);
     }
 
     function canShoot(shooter) {
@@ -952,12 +959,13 @@ const Game = (function () {
 
     // Called by input.js when Space is released
     function shoot(power, aimX, aimY) {
+        if (state.contestAI) return;            // the contest: watching the computer shoot
         if (state.mode === 'playing' && !state.buzzer && !clockRunning(player)) hud('showToast', state.refLeft > 0 ? 'The Ref only lets ' + rival.name + ' shoot' : 'Your clock ran out!', 'sabotage');
         shootAs(player, power, aimX, aimY);
     }
     // Called by input.js when Player 2 releases Enter (two-player)
     function shoot2(power, aimX, aimY) {
-        if (state.twoPlayer) shootAs(rival, power, aimX, aimY);
+        if (state.twoPlayer && !state.contest) shootAs(rival, power, aimX, aimY);
     }
     // afterDelay: true when a shot held back by the Delay sabotage finally goes
     function shootAs(shooter, power, aimX, aimY, afterDelay) {
@@ -1102,27 +1110,29 @@ const Game = (function () {
         rival.ai.delayed = false;
         rival.ai.timer = rival.ai.pace * randomBetween(0.8, 1.2) / Math.max(0.25, 1 - PU.power(rival, 'slowmo'));     // (Slow Motion: slower)
 
-        // the power range that scores on this court's normal rim with no wind
-        const normalRim = { rimScale: state.court.rules.rimScale };
-        if (!rivalAim[rival.spot]) rivalAim[rival.spot] = makeWindow(rival, rival.spot, 0, 0, normalRim);
-        const aim = rivalAim[rival.spot];
-
-        // In wind the rival has to aim off to the side, like you do. Estimate
-        // how far the wind will carry the ball and turn the shot against it.
-        const wind = windFor(rival);         // the wind on the rival's court (weather cards included)
-        const windAim = windEstimate(rival, wind);
-        const windy = Math.abs(wind[0]) > 0.01;
-
-        // Decide if this shot should go in, then find a throw that does that
-        // on a normal rim in the current wind. Tiny Rim, Moving Hoop and
-        // Slippery Ball still change the real result because the real throw
-        // uses the real hoop.
+        // Decide if this shot should go in (Right Is Wrong: to score, the ball has to miss)
         const wantMake = state.twist === 'tutorialRace' ? tutorialRivalMakes() : Math.random() < rivalMakeChance();
-        // Right Is Wrong: to score, the ball has to miss
         const goIn = hasMod('rightwrong') ? !wantMake : wantMake;
         // in the tutorial race Coach hurries when you pull away
         if (state.twist === 'tutorialRace' && !state.overtime && player.score - rival.score > 4) rival.ai.timer = 0.6;
-        const pos = spotPosition(rival.spot, rival);
+        aiThrow(rival, goIn, rivalAim);
+    }
+
+    // The computer throws for a shooter: find a throw that goes in (or
+    // misses, if goIn is false) on this court's normal rim in the current
+    // wind, then throw it. Tiny Rim, Moving Hoop and Slippery Ball still
+    // change the real result because the real throw uses the real hoop.
+    // aims: a cache of the scoring power range at each spot.
+    function aiThrow(shooter, goIn, aims) {
+        const normalRim = { rimScale: state.court.rules.rimScale };
+        if (!aims[shooter.spot]) aims[shooter.spot] = makeWindow(shooter, shooter.spot, 0, 0, normalRim);
+        const aim = aims[shooter.spot];
+        // In wind the computer has to aim off to the side, like you do. Estimate
+        // how far the wind will carry the ball and turn the shot against it.
+        const wind = windFor(shooter);       // the wind on its court (weather cards included)
+        const windAim = windEstimate(shooter, wind);
+        const windy = Math.abs(wind[0]) > 0.01;
+        const pos = spotPosition(shooter.spot, shooter);
         const test = { rimScale: normalRim.rimScale, wind: wind };
         let power = aim.best, aimX = windAim;
         for (let tries = 0; tries < 12; tries++) {
@@ -1135,10 +1145,25 @@ const Game = (function () {
                 power = aim.best + (Math.random() < 0.5 ? -off : off);
                 aimX = windAim + randomBetween(-0.4, 0.4);
             }
-            const scores = Physics.wouldScore(rival.hoop, pos, shotVelocity(rival.spot, power, aimX, 0, 0), test);
+            const scores = Physics.wouldScore(shooter.hoop, pos, shotVelocity(shooter.spot, power, aimX, 0, 0), test);
             if (scores === goIn) break;
         }
-        throwBall(rival, power, aimX, 0, 0, goIn);       // (a make counts as released in the green)
+        throwBall(shooter, power, aimX, 0, 0, goIn);       // (a make counts as released in the green)
+    }
+
+    // The 3-Point Contest: the computer shoots this turn (an AI contestant the
+    // person can watch). Its chance on each ball: its accuracy, how hot or
+    // cold it is on this rack (rackForm), and on a ball worth 2 its nerve (clutch).
+    const contestAims = {};
+    function updateContestAI(dt) {
+        const ai = state.contestAI;
+        if (!canShoot(player)) return;
+        ai.timer -= dt;
+        if (ai.timer > 0) return;
+        ai.timer = ai.pace * randomBetween(0.85, 1.15);
+        const worthTwo = contestValue(player) === CONTEST.moneyBall;
+        const chance = ai.accuracy + (ai.rackForm[player.spot - 1] || 0) + (worthTwo ? ai.clutch || 0 : 0);
+        aiThrow(player, Math.random() < Math.max(0.03, Math.min(0.95, chance)), contestAims);
     }
 
     // ---------- Power-up picks ----------
@@ -1482,6 +1507,7 @@ const Game = (function () {
             s.hoop.floorBounce = rules.floorBounce;
         }
         for (const spot in rivalAim) delete rivalAim[spot];     // the rival re-learns its aim
+        for (const spot in contestAims) delete contestAims[spot];
     }
 
     // options (all optional): { rival: { name, accuracy, pace, maxRarity }, length, court }
@@ -1494,8 +1520,11 @@ const Game = (function () {
         options = options || state.options;
         state.options = options;
         state.practice = !!options.practice;
-        state.twoPlayer = !!options.twoPlayer;
-        state.contest = options.mode === 'threes';      // the 3-Point Contest minigame
+        // the 3-Point Contest minigame: one shooter per turn (tournament.js runs the rounds).
+        // options.shooterAI = the computer shoots this turn; shooterName, look = who is shooting.
+        state.contest = options.mode === 'threes';
+        state.contestAI = state.contest && options.shooterAI ? Object.assign({}, options.shooterAI, { timer: options.shooterAI.pace }) : null;
+        state.twoPlayer = !!options.twoPlayer && !state.contest;
         state.home = player;
         state.twist = options.twist || null;
         // the daily challenge and challenge codes fix the difficulty (input.js locks the slider)
@@ -1534,8 +1563,9 @@ const Game = (function () {
             accuracy: preset.accuracy, pace: preset.pace, maxRarity: preset.maxRarity,
             timer: preset.pace
         };
-        if (state.contest) rival.ai.pace = rival.ai.timer = CONTEST.aiPace;     // the contest is a quicker race
-        player.name = 'You';
+        if (state.contest) rival.ai = null;     // the contest: nobody shoots at the other hoop
+        player.name = state.contest && options.shooterName ? options.shooterName : 'You';
+        player.look = state.contest && options.look ? options.look : null;     // shooter.js: an AI contestant's own look
         if (state.twoPlayer) {
             // a second person plays the rival: no AI, and a coin flip for home court
             rival.ai = null;
@@ -1772,6 +1802,7 @@ const Game = (function () {
         updateHoop(player, dt);
         updateHoop(rival, dt);
         updateRival(dt);
+        if (state.contestAI) updateContestAI(dt);      // the contest: the computer shoots this turn
         // Slow Motion: that shooter's balls fly at half speed
         updateBalls(player, dt * (1 - PU.power(player, 'slowmo')));
         updateBalls(rival, dt * (1 - PU.power(rival, 'slowmo')));
@@ -1795,8 +1826,8 @@ const Game = (function () {
         if (state.twoPlayer) hud('updateEffects2', PU.describe(rival));
         showWind();
 
-        // the contest: once both shooters have shot all 25 balls, the clock stops
-        if (state.contest && !state.buzzer && contestDone(player) && contestDone(rival)) buzzer();
+        // the contest: once all 25 balls are shot, the clock stops
+        if (state.contest && !state.buzzer && contestDone(player)) buzzer();
         if (state.buzzer) {
             if (ballsInPlay() === 0) endOfClock();
         } else if (!state.practice && !state.contest && state.refLeft === 0) {
@@ -1812,7 +1843,7 @@ const Game = (function () {
     if (typeof window !== 'undefined') {
         window.onShoot = shoot;                 // input.js calls this on Space release
         window.onShoot2 = shoot2;               // ...and this when Player 2 releases Enter
-        window.onRestart = function () { start(); };    // input.js calls this on R
+        window.onRestart = function () { if (!state.contest) start(); };    // input.js calls this on R (not in the contest: no do-overs)
         window.gameInstance = { start, setCourt };
     }
 

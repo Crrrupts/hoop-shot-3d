@@ -32,8 +32,9 @@ difficultySlider.addEventListener('input', (e) => {
 
 // Scores count up instead of jumping. Each counter has the number on screen
 // and the real number it is climbing toward.
+let scoreName = null;       // the 3-Point Contest: whose turn it is, instead of YOU (updateRacks)
 const counters = {
-    you:   { shown: 0, target: 0, show: (n) => { scoreDisplay.textContent = `${twoPlayerHud ? 'P1' : 'YOU'} ${n}`; } },
+    you:   { shown: 0, target: 0, show: (n) => { scoreDisplay.textContent = `${scoreName || (twoPlayerHud ? 'P1' : 'YOU')} ${n}`; } },
     rival: { shown: 0, target: 0, show: () => {} }      // filled in by updateRivalScore
 };
 setInterval(() => {
@@ -113,9 +114,16 @@ function updateSpot(current, total, shot, perSpot, moneySpot, onMoney, contest) 
 // each still on the rack (hollow), in the air, made (green) or missed (grey).
 // A gold ring marks the balls worth 2: the last ball of each rack, and every
 // ball of that shooter's money rack. shooters = null hides it (not a contest).
+// spectating = true while the computer shoots the turn (the person watches;
+// the Skip button and "Watching ..." show, the crosshair and meter do not).
 const rackDisplay = document.getElementById('rack-display');
-function updateRacks(shooters, perRack) {
-    document.getElementById('ui-layer').classList.toggle('contest', !!shooters);
+function updateRacks(shooters, perRack, spectating) {
+    const layer = document.getElementById('ui-layer');
+    layer.classList.toggle('contest', !!shooters);
+    layer.classList.toggle('spectating', !!shooters && !!spectating);
+    scoreName = shooters ? shooters[0].name.toUpperCase() : null;
+    counters.you.show(counters.you.shown);
+    if (shooters && spectating) document.getElementById('contest-watching-name').textContent = 'Watching ' + shooters[0].name;
     rackDisplay.innerHTML = '';
     if (!shooters) return;
     for (const shooter of shooters) {

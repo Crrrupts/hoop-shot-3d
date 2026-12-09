@@ -62,7 +62,7 @@
             // start each match with the crosshairs in the middle of each view
             for (const i of [0, 1]) { const r = viewRect(i); moveCrosshair(i, r.x + r.width / 2, r.height * 0.6); }
             // keep the mouse inside the game while you play (not in the sandbox: its panel needs the mouse)
-            if (Game.state.options.mode !== 'sandbox') lockPointer();
+            if (Game.state.options.mode !== 'sandbox' && !Game.state.contestAI) lockPointer();     // (nor while watching an AI contestant)
         }
     });
 
@@ -213,6 +213,7 @@
         let views = two
             ? [viewOf(player, Camera.rigs[0], 'left'), viewOf(rival, Camera.rigs[1], 'right')]
             : [viewOf(player, Camera.rigs[0], 'full'), { camera: Camera.rivalView(), rect: 'inset', hoopX: rival.hoop.base[0], storm: Game.stormFor(rival), clone: PowerUps.has(rival, 'clone') ? rival : null }];
+        if (Game.state.contest) views = views.slice(0, 1);     // the 3-Point Contest: one shooter, no rival view
         // screen sabotages (darkness, flashlight, ...) drawn over each player's view (ui.js)
         const playingNow = Game.state.mode === 'playing' || Game.state.mode === 'paused';
         setViewEffects(0, playingNow ? Game.viewLooks(player) : []);
