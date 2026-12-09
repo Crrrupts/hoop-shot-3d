@@ -190,6 +190,8 @@
 
         Game.update(dt);
         GameAudio.updateMusic(Game.state.mode);       // background music for the menus or the match (audio.js)
+        // the last 10 seconds of the clock: tense music (not in the tutorial or sandbox, which have no clock)
+        GameAudio.updateSuspense(Game.state.mode === 'playing' && !Game.state.buzzer && !Game.state.practice, Game.state.timeLeft);
         const paused = Game.state.mode === 'paused';
         if (!paused) Replay.record(dt); // remember where the balls are, for instant replays
         Replay.update(dt);

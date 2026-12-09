@@ -117,7 +117,13 @@ const GameAudio = (function () {
         },
         fire:   () => noise('lowpass', 300, 1800, 0.5, 0.45, 0.25),                            // catching fire
         hiss:   () => noise('highpass', 5000, 2500, 0.5, 0.3),                                 // the fire goes out
-        tick:   () => tone('square', 1000, 1000, 0.05, 0.12),                                  // last 10 seconds
+        // last 10 seconds: a wall clock, tick ... tock (d.tock: the lower one of the pair)
+        tick:   (d) => {
+            const tock = d && d.tock;
+            noise('bandpass', tock ? 2300 : 3200, tock ? 2000 : 2800, 0.03, 0.6);         // the escapement's click
+            tone('triangle', tock ? 1150 : 1550, tock ? 950 : 1300, 0.025, 0.16);          // a little metal ring
+            tone('sine', tock ? 290 : 400, tock ? 170 : 240, 0.08, 0.38);                  // the wooden case
+        },
         // the power-up pick, like a slot machine
         reel:   () => tone('square', 1500, 1500, 0.025, 0.05),                                 // each click of a spinning card
         land:   () => { tone('triangle', 520, 520, 0.12, 0.18); tone('sine', 1040, 1040, 0.1, 0.08); },
@@ -228,7 +234,8 @@ const GameAudio = (function () {
         const dt = Math.min(0.1, (now - (lastMusicTime || now)) / 1000);
         lastMusicTime = now;
         const which = mode === 'playing' || mode === 'picking' || mode === 'paused' ? 'game' : 'menu';
-        const loudness = (mode === 'paused' ? MUSIC_VOLUME.paused : MUSIC_VOLUME[which]) * musicVolume;
+        // (the normal match music drops under the last-10-seconds music)
+        const loudness = (mode === 'paused' ? MUSIC_VOLUME.paused : MUSIC_VOLUME[which]) * musicVolume * (suspense ? 0.2 : 1);
         for (const name of ['menu', 'game']) {
             const audio = trackFor(name);
             if (!audio) continue;
@@ -244,13 +251,129 @@ const GameAudio = (function () {
     window.addEventListener('keydown', () => { unlocked = true; }, true);
 
     function setMusicOn(on) { musicOn = on; }
+
+    // ---------- The last 10 seconds: tense music, made in code ----------
+    // A heartbeat pulse that speeds up, a dark drone that slowly opens up, a
+    // high string-like figure that climbs a semitone at a time and a rising
+    // hiss, all aimed at the buzzer. It follows the Music setting, and the
+    // normal match music drops under it. main.js calls updateSuspense every
+    // frame: it starts when 10 seconds are left and stops at the buzzer, a
+    // pause or the end (and picks up where the clock is after a pause).
+    const SUSPENSE_SECONDS = 10;
+    const SUSPENSE_LOUDNESS = 0.5;
+    let suspense = null;                // { out, sources } while it plays
+    function startSuspense(secondsLeft) {
+        if (!start()) return;
+        if (context.state === 'suspended') context.resume();
+        if (!noiseBuffer) makeNoise();
+        const t0 = context.currentTime, end = t0 + secondsLeft;
+        const p0 = 1 - secondsLeft / SUSPENSE_SECONDS;          // how far in it starts (0 = 10 s left)
+        const out = context.createGain();
+        out.gain.setValueAtTime(0.0001, t0);
+        out.gain.exponentialRampToValueAtTime(SUSPENSE_LOUDNESS * Math.max(0.001, musicVolume), t0 + 0.4);
+        out.connect(context.destination);
+        const sources = [];
+        // the drone: two low saws a hair apart (a slow beat) and a fifth, through a filter that opens
+        const filter = context.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.Q.value = 7;
+        filter.frequency.setValueAtTime(180 + 1200 * p0 * p0, t0);
+        filter.frequency.exponentialRampToValueAtTime(1500, end);
+        const droneLevel = context.createGain();
+        droneLevel.gain.value = 0.16;
+        filter.connect(droneLevel);
+        droneLevel.connect(out);
+        for (const pitch of [55, 55.4, 82.4]) {
+            const wave = context.createOscillator();
+            wave.type = 'sawtooth';
+            wave.frequency.value = pitch;
+            wave.connect(filter);
+            wave.start(t0);
+            wave.stop(end + 0.1);
+            sources.push(wave);
+        }
+        // the heartbeat, from 120 to about 220 beats a minute, and the climbing figure on the half beats
+        const figure = [440, 523.25, 659.25, 523.25];          // A, C, E, C (A minor)
+        let t = t0, beat = 0;
+        while (t < end - 0.05) {
+            const p = p0 + (t - t0) / SUSPENSE_SECONDS;
+            const gap = 0.5 - 0.23 * p;
+            const kick = context.createOscillator(), kickLevel = context.createGain();
+            kick.type = 'sine';
+            kick.frequency.setValueAtTime(75, t);
+            kick.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+            kickLevel.gain.setValueAtTime(0.75, t);
+            kickLevel.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+            kick.connect(kickLevel);
+            kickLevel.connect(out);
+            kick.start(t);
+            kick.stop(t + 0.18);
+            sources.push(kick);
+            const lift = Math.pow(2, Math.floor(p * 6) / 12);    // up a semitone every 1.7 seconds or so
+            for (const half of [0, 1]) {
+                const nt = t + half * gap / 2;
+                const note = context.createOscillator(), shape = context.createBiquadFilter(), level = context.createGain();
+                note.type = 'sawtooth';
+                note.frequency.value = figure[(beat * 2 + half) % figure.length] * lift;
+                shape.type = 'bandpass';
+                shape.frequency.value = 1400;
+                shape.Q.value = 1.5;
+                level.gain.setValueAtTime(0.05 + 0.07 * p, nt);
+                level.gain.exponentialRampToValueAtTime(0.001, nt + 0.11);
+                note.connect(shape);
+                shape.connect(level);
+                level.connect(out);
+                note.start(nt);
+                note.stop(nt + 0.13);
+                sources.push(note);
+            }
+            t += gap;
+            beat++;
+        }
+        // the riser: hiss that climbs and swells into the buzzer
+        const hiss = context.createBufferSource(), hissShape = context.createBiquadFilter(), hissLevel = context.createGain();
+        hiss.buffer = noiseBuffer;
+        hiss.loop = true;
+        hissShape.type = 'highpass';
+        hissShape.frequency.setValueAtTime(700 + 3000 * p0, t0);
+        hissShape.frequency.exponentialRampToValueAtTime(5200, end);
+        hissLevel.gain.setValueAtTime(0.004 + 0.05 * p0, t0);
+        hissLevel.gain.exponentialRampToValueAtTime(0.09, end);
+        hiss.connect(hissShape);
+        hissShape.connect(hissLevel);
+        hissLevel.connect(out);
+        hiss.start(t0);
+        hiss.stop(end + 0.1);
+        sources.push(hiss);
+        suspense = { out: out, sources: sources };
+    }
+    function stopSuspense(fade) {
+        if (!suspense) return;
+        const s = suspense, t = context.currentTime;
+        suspense = null;
+        s.out.gain.cancelScheduledValues(t);
+        s.out.gain.setValueAtTime(Math.max(0.0001, s.out.gain.value), t);
+        s.out.gain.exponentialRampToValueAtTime(0.0001, t + (fade || 0.15));
+        setTimeout(() => {
+            for (const node of s.sources) { try { node.stop(); } catch (e) { /* already stopped */ } }
+            s.out.disconnect();
+        }, ((fade || 0.15) + 0.1) * 1000);
+    }
+    // on: a match is running (not paused, no buzzer yet); secondsLeft: the clock
+    function updateSuspense(on, secondsLeft) {
+        const want = on && secondsLeft > 0.05 && secondsLeft <= SUSPENSE_SECONDS && musicVolume > 0 && unlocked;
+        if (want && !suspense) startSuspense(secondsLeft);
+        else if (!want && suspense) stopSuspense(secondsLeft <= 0.05 ? 0.06 : 0.3);   // cut at the buzzer, fade otherwise
+        else if (suspense) suspense.out.gain.setTargetAtTime(SUSPENSE_LOUDNESS * Math.max(0.001, musicVolume), context.currentTime, 0.1);
+    }
     function setMusicVolume(v) {
         musicVolume = Math.max(0, Math.min(1, v));
         musicOn = musicVolume > 0;
     }
 
     return {
-        SOUNDS, playSound, setMuted, setVolume, updateMusic, setMusicOn, setMusicVolume,
+        SOUNDS, playSound, setMuted, setVolume, updateMusic, setMusicOn, setMusicVolume, updateSuspense,
+        suspensePlaying: function () { return !!suspense; },
         volume: function () { return volume; },
         musicVolume: function () { return musicVolume; },
         isMusicOn: function () { return musicOn; },

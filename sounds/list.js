@@ -15,7 +15,7 @@ window.SOUND_FILES = [
     'cheer.wav', 'boo.wav', 'boo-2.wav', 'gasp.wav', 'groan.wav',
     'airball.wav', 'airball-2.wav', 'stomp.wav', 'stomp-2.wav',
     'fire.wav', 'hiss.wav', 'chime.wav',            // chime: the game raises its pitch as the streak grows
-    'tick.wav', 'buzzer.wav',
+    'buzzer.wav',                                   // (the clock's tick-tock is made in code: audio.js)
     'reel.wav', 'land.wav', 'fanfare.wav',          // the power-up pick
     'click.wav'
 ];

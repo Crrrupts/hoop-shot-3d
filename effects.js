@@ -184,9 +184,9 @@ const Effects = (function () {
             stompClock += dt;
             if (stompClock >= 0.6) { stompClock = 0; sound('stomp'); }
         }
-        // last 10 seconds: a tick every second
+        // last 10 seconds: a clock, tick ... tock, every second (audio.js plays tense music under it)
         const second = Math.ceil(s.timeLeft);
-        if (playing && !s.buzzer && second <= 10 && second !== lastTick) { lastTick = second; sound('tick'); }
+        if (playing && !s.buzzer && second <= 10 && second !== lastTick) { lastTick = second; sound('tick', { tock: second % 2 === 0 }); }
 
         // balls: trails, fire and squash
         const live = new Set();
