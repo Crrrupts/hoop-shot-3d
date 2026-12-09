@@ -172,6 +172,7 @@
         last = now;
 
         Game.update(dt);
+        GameAudio.updateMusic(Game.state.mode);       // background music for the menus or the match (audio.js)
         const paused = Game.state.mode === 'paused';
         if (!paused) Replay.record(dt); // remember where the balls are, for instant replays
         Replay.update(dt);

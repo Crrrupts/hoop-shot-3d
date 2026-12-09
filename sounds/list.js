@@ -10,3 +10,10 @@ window.SOUND_FILES = [
     // 'swish.mp3',
     // 'rim.wav'
 ];
+
+// Background music: two tracks that loop. Put each file in this folder and
+// write its name here ('' = no music there). The game fades between them.
+window.MUSIC_FILES = {
+    menu: '',           // e.g. 'music-menu.mp3': the menus and the result screen
+    game: ''            // e.g. 'music-game.mp3': during a match (played quieter, under the sound effects)
+};

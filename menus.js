@@ -111,6 +111,15 @@ const Menus = (function () {
         GameAudio.setMuted(!e.target.checked);
         e.target.blur();                                            // keep Space for shooting
     });
+    // Music on / off (background music, if the team has added the files)
+    $('music-toggle').checked = Cards.getSave().music !== false;
+    GameAudio.setMusicOn($('music-toggle').checked);
+    $('music-toggle').addEventListener('change', (e) => {
+        Cards.getSave().music = e.target.checked;
+        Cards.store();
+        GameAudio.setMusicOn(e.target.checked);
+        e.target.blur();
+    });
 
     // ---------- Money spot ----------
     // Before a game each player picks one spot where their makes count double.

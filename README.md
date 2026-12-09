@@ -145,6 +145,8 @@ Units are meters, y is up, the rim is above x = 0, z = 0 and the shooter is on +
 
 **Sound (Bom):** every sound is made in code by `audio.js` (Web Audio, no files), so the game has placeholder sound for every event. To replace one with a real recording, put the file in `sounds/` named after the sound (for example `swish.mp3`) and add its file name to `sounds/list.js`. Sound names: `shoot`, `swish`, `score`, `rim`, `board`, `floor`, `pole`, `buzzer`, `cheer`, `chime` (rises in pitch with the streak), `groan`, `gasp`, `airball`, `hiss`, `fire`, `stomp`, `tick`, `boo`, `reel`, `land`, `fanfare`. Use only free-to-use or self-recorded audio and list credits in this README. The Sound box under the game turns it off (the choice is saved).
 
+**Background music:** two looping tracks, one for the menus and one for matches (played quieter, under the sound effects, and lower still while paused); the game fades between them. Put the files in `sounds/` and name them in `MUSIC_FILES` in `sounds/list.js`. With no file there is no music. The Music box under the game turns it off (the choice is saved). Browsers only start music after the first click or key press.
+
 **Art hookup (Bom):** each function in `textures.js` returns one image (ball, court floor, backboard, wall, sky, crowd fan). Replace the drawing with your own image of the same layout. Court colors are in `courts.js`.
 
 ## Tests

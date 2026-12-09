@@ -172,8 +172,59 @@ const GameAudio = (function () {
         if (master) master.gain.value = muted ? 0 : 0.5;
     }
 
+    // ---------- Background music ----------
+    // Two looping tracks named in sounds/list.js (MUSIC_FILES): one for the
+    // menus and one for matches. There is no music made in code: with no file
+    // there is simply no music. main.js calls updateMusic every frame with the
+    // game's mode; when the mode changes, one track fades out and the other in.
+    // The Music box under the game turns it off (the choice is saved).
+    const MUSIC_VOLUME = { menu: 0.4, game: 0.22, paused: 0.1 };     // the game track sits under the sound effects
+    const FADE_SECONDS = 0.8;
+    const tracks = {};              // 'menu' / 'game' -> an <audio> element, made when first needed
+    let musicOn = true;
+    let unlocked = false;           // the browser allows playing only after the first click or key
+    let lastMusicTime = 0;
+
+    function trackFor(which) {
+        const file = (window.MUSIC_FILES || {})[which];
+        if (!file) return null;
+        if (!tracks[which]) {
+            const audio = new Audio('sounds/' + file);
+            audio.loop = true;
+            audio.volume = 0;
+            audio.addEventListener('error', () => { audio.broken = true; });     // a missing file: no music there
+            tracks[which] = audio;
+        }
+        return tracks[which].broken ? null : tracks[which];
+    }
+
+    // mode = Game.state.mode ('menu', 'playing', 'picking', 'paused', 'gameover')
+    function updateMusic(mode) {
+        const now = performance.now();
+        const dt = Math.min(0.1, (now - (lastMusicTime || now)) / 1000);
+        lastMusicTime = now;
+        const which = mode === 'playing' || mode === 'picking' || mode === 'paused' ? 'game' : 'menu';
+        const loudness = mode === 'paused' ? MUSIC_VOLUME.paused : MUSIC_VOLUME[which];
+        for (const name of ['menu', 'game']) {
+            const audio = trackFor(name);
+            if (!audio) continue;
+            const target = musicOn && name === which ? loudness : 0;
+            // slide the volume toward its target, a full fade taking FADE_SECONDS
+            const step = dt / FADE_SECONDS * Math.max(MUSIC_VOLUME.menu, MUSIC_VOLUME.game);
+            audio.volume = Math.max(0, Math.min(1, audio.volume + Math.max(-step, Math.min(step, target - audio.volume))));
+            if (target > 0 && audio.paused && unlocked) audio.play().catch(() => { /* not allowed yet */ });
+            if (target === 0 && audio.volume === 0 && !audio.paused) audio.pause();
+        }
+    }
+    window.addEventListener('pointerdown', () => { unlocked = true; }, true);
+    window.addEventListener('keydown', () => { unlocked = true; }, true);
+
+    function setMusicOn(on) { musicOn = on; }
+
     return {
-        SOUNDS, playSound, setMuted,
+        SOUNDS, playSound, setMuted, updateMusic, setMusicOn,
+        isMusicOn: function () { return musicOn; },
+        musicTrack: function (which) { return tracks[which] || null; },
         isMuted: function () { return muted; },
         playedCount: function () { return played; },
         hasFile: function (name) { return !!files[name]; },
