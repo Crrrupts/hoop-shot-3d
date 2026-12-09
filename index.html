@@ -285,7 +285,7 @@
             <p class="gold-line">Gold <span class="gold-amount">0</span></p>
             <button id="btn-campaign" class="spot lane-spot"><b>Campaign</b><span>Beat each court's boss</span></button>
             <button id="btn-sandbox" class="spot" style="left: 116px; top: 132px"><b>Sandbox</b><span>Shoot freely, any card</span></button>
-            <button id="btn-versus" class="spot" style="left: 172px; top: 290px"><b>2 Players</b><span>Split screen, 1 keyboard</span></button>
+            <button id="btn-versus" class="spot" style="left: 172px; top: 290px"><b>2 Players</b><span>One keyboard or two PCs</span></button>
             <button id="btn-quick" class="spot" style="left: 400px; top: 382px"><b>Quick Match</b><span>One race, your court</span></button>
             <button id="btn-daily" class="spot" style="left: 628px; top: 290px"><b>Daily Challenge</b><span>Today's, or a friend's code</span></button>
             <button id="btn-minigames" class="spot" style="left: 684px; top: 132px"><b>Minigames</b><span>3-Point Contest</span></button>
@@ -328,7 +328,42 @@
             </table>
             <label>Court <select id="versus-court"></select></label>
             <button id="versus-play" class="big">Play</button>
+            <button id="versus-online">Play on two computers instead</button>
             <button class="back-btn">Back</button>
+        </div>
+
+        <!-- 2 Players on two computers (net.js does the connecting; menus.js runs this screen) -->
+        <div class="screen" id="screen-online">
+            <h2>2 Players, two computers</h2>
+            <p class="small">Each player on their own laptop or PC, on the same Wi-Fi or anywhere online. Both need this game open and an internet connection.</p>
+            <label class="online-name">Your name <input type="text" id="online-name" maxlength="12" autocomplete="off" spellcheck="false"></label>
+            <div id="online-choose" class="online-choose">
+                <div class="online-box">
+                    <h3>Host a game</h3>
+                    <p class="small">Get a room code and give it to your friend.</p>
+                    <button id="online-host" class="big">Host</button>
+                </div>
+                <div class="online-box">
+                    <h3>Join a game</h3>
+                    <p class="small">Type the code on your friend's screen.</p>
+                    <input type="text" id="online-code" maxlength="5" autocomplete="off" spellcheck="false" placeholder="Code" aria-label="Room code">
+                    <button id="online-join" class="big">Join</button>
+                </div>
+            </div>
+            <div id="online-room" class="online-room">
+                <p class="small" id="online-code-label">Room code</p>
+                <div id="online-code-show" class="room-code"></div>
+                <p id="online-status" role="status"></p>
+                <div id="online-lobby">
+                    <p id="online-players"></p>
+                    <p class="small" id="online-ping"></p>
+                    <button id="online-wave">Wave</button>
+                    <p class="small">Online matches arrive in the next update. For now this checks that your two computers can talk to each other.</p>
+                </div>
+                <button id="online-leave">Leave</button>
+            </div>
+            <p class="small online-error" id="online-error" role="alert"></p>
+            <button class="back-btn" data-back="versus">Back</button>
         </div>
 
         <div class="screen" id="screen-campaign">
@@ -648,6 +683,7 @@
     <script src="renderer.js"></script>
     <script src="replay.js"></script>
     <script src="tournament.js"></script>
+    <script src="net.js"></script>
     <script src="menus.js"></script>
     <script src="settings.js"></script>
     <script src="main.js"></script>

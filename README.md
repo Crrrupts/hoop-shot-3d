@@ -31,7 +31,8 @@ Mouse: move the crosshair (on the rim = perfect aim; it jumps to a new spot near
 ## Modes
 - **Campaign** (main mode): 7 stages, one per court, easiest to hardest. Each is a race against that court's boss, who has a twist (listed on the campaign screen). A win earns 1–3 stars (win, win by 10+, win without picking a sabotage), gold and a chest, and unlocks the next stage. The first stage starts with an 8-step tutorial (aiming and the power bar, the moving green zone, 5 shots per spot, the money spot, rapid fire and streaks, the fan meter, the 5-second pick and the skip bonus), then a normal 2-minute race against Coach. The race is scripted to stay within 10 points so it always goes to overtime, where you are offered a mythic card and Coach stops scoring, so you win.
 - **Quick Match**: pick any court; Difficulty (in Settings) sets the rival.
-- **2 Players**: two people on one computer, split screen (Player 1 left, Player 2 right). No online play.
+- **2 Players**: two people on one computer, split screen (Player 1 left, Player 2 right).
+- **2 Players on two computers** (2 Players screen, **Play on two computers instead**; laptops and PCs for now): one player presses **Host** and gets a 5-letter room code; the other types it under **Join**. The two browsers then connect directly (WebRTC through the free PeerJS library and server; only the first handshake goes through the server). It works on the same Wi-Fi or between homes, but some school or work networks block it, and both players need internet. So far this is the connection only: both see the lobby with names, how long messages take, and a **Wave** button to check messages get through. Online matches come next. They will use the same power-up odds as every other mode and give no gold, XP or leaderboard entries, so nobody can farm them.
   | | Player 1 | Player 2 |
   |---|---|---|
   | Move crosshair | Mouse | Arrow keys |
@@ -137,7 +138,8 @@ The 9 graded requirements, where each one is in the code, and how to see it in t
 | challenges.js | Justin | Daily challenge (date to court, difficulty and seed) and challenge codes |
 | modifiers.js | Justin | Match modifiers (the third roll): the list, and which pick it shows up at |
 | replay.js | Justin | Instant replays: records ball flights, picks the big shots, the replay camera |
-| menus.js | Bom | Menu screens, result and chest opening, tutorial steps, sandbox panel |
+| menus.js | Bom | Menu screens, result and chest opening, tutorial steps, sandbox panel, the online lobby |
+| net.js | Justin | Online play on two computers: room codes, hosting and joining through PeerJS, checked messages, ping and disconnects |
 | settings.js | Bom | The Settings screen (the Menu basketball): saved volume, difficulty, sensitivity, camera, haptics, shake, FPS and fullscreen settings, and the list of controls |
 | tournament.js | Justin | The 3-Point Contest of 6 shooters: the AI field, rounds and the final, watching or skipping AI turns, the standings and the champion screen |
 | shooter.js | Isaiah | The 3D player's pose (joint angles for the shooting motion, driven by the power bar), skin tones and hair styles |

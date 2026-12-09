@@ -9,6 +9,7 @@ const Menus = (function () {
 
     // ---------- Showing one screen at a time ----------
     function show(name) {
+        if (name !== 'online' && typeof Net !== 'undefined' && Net.state.role) Net.leave();      // leaving the online screen ends the connection
         overlay.style.display = 'flex';
         for (const screen of overlay.querySelectorAll('.screen')) {
             screen.style.display = screen.id === 'screen-' + name ? 'flex' : 'none';
@@ -125,6 +126,52 @@ const Menus = (function () {
         Cards.previewBall = null;
         Game.start({ mode: 'quick', court: $('court-select').value, moneySpot: moneySpot() });
     });
+
+    // ---------- Two players on two computers (net.js) ----------
+    // Host: get a room code and wait. Join: type a friend's code. Once the two
+    // are connected both see the lobby: names, the ping and a Wave button to
+    // check that messages get through. (Online matches are the next step.)
+    $('versus-online').addEventListener('click', () => {
+        $('online-name').value = $('online-name').value || Leaderboards.getName() || '';
+        show('online');
+        showOnline(Net.state);
+    });
+    for (const id of ['online-name', 'online-code']) {
+        // While typing, keys must not shoot, restart (R) or change the camera (C)
+        for (const type of ['keydown', 'keyup']) $(id).addEventListener(type, (e) => e.stopPropagation());
+    }
+    $('online-code').addEventListener('input', (e) => { e.target.value = Net.cleanCode(e.target.value); });
+    $('online-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('online-join').click(); });
+    $('online-host').addEventListener('click', (e) => { e.target.blur(); Net.host($('online-name').value); });
+    $('online-join').addEventListener('click', (e) => { e.target.blur(); Net.join($('online-code').value, $('online-name').value); });
+    $('online-leave').addEventListener('click', (e) => { e.target.blur(); Net.leave(); });
+    $('online-wave').addEventListener('click', (e) => { e.target.blur(); if (Net.send({ t: 'wave' })) showToast('You waved', 'buff'); });
+    Net.on('wave', () => { showToast(`${Net.state.them} waved`, 'buff'); playSound('click'); });
+    Net.on('status', showOnline);
+    function showOnline(s) {
+        const busy = s.status === 'starting' || s.status === 'joining' || s.status === 'waiting' || s.status === 'connected';
+        $('online-choose').style.display = busy ? 'none' : '';
+        $('online-name').disabled = busy;
+        $('online-room').style.display = busy ? 'flex' : 'none';
+        $('online-lobby').style.display = s.status === 'connected' ? 'flex' : 'none';
+        const showCode = s.role === 'host' && s.status !== 'starting';
+        $('online-code-label').style.display = showCode ? '' : 'none';
+        $('online-code-show').style.display = showCode ? '' : 'none';
+        $('online-code-show').textContent = s.code;
+        $('online-status').textContent = {
+            starting: 'Making a room...',
+            waiting: 'Waiting for your friend to join with this code.',
+            joining: `Joining ${s.code}...`,
+            connected: 'Connected!'
+        }[s.status] || '';
+        $('online-players').textContent = s.status === 'connected' ? `${s.me} (you) and ${s.them}` : '';
+        $('online-ping').textContent = s.ping === null ? '' : `Messages take ${s.ping} ms there and back` +
+            (s.ping < 60 ? ' (fast)' : s.ping < 150 ? ' (fine)' : ' (slow: shots may show up late)');
+        $('online-error').textContent = s.status === 'closed' ? s.error : '';
+        if (s.status === 'connected' && lastOnline !== 'connected') playSound('land');      // a sound when the two connect
+        lastOnline = s.status;
+    }
+    let lastOnline = 'idle';
 
     // ---------- Two players on one computer ----------
     for (const court of Courts.LIST) $('versus-court').add(new Option(`${court.name} (${court.difficulty})`, court.id));
