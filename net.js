@@ -88,7 +88,29 @@ const Net = (function () {
         return m;
     }
 
-    const logic = { PROTOCOL, PREFIX, CODE_LETTERS, CODE_LENGTH, NAME_LENGTH, MESSAGES, makeCode, cleanCode, validCode, peerId, cleanName, checkMessage };
+    // ---------- Matchmaking (Online multiplayer: Find a match) ----------
+    // There are QUEUE_SLOTS waiting spots, each a fixed id on the PeerJS server.
+    // Someone looking for a match first tries every spot at once: whoever is
+    // waiting there answers and is the match. If nobody answers, they take the
+    // lowest free spot and wait. Someone waiting in a higher spot also keeps
+    // trying the spots below theirs, so two people who start at the same moment
+    // still find each other (the lower spot is always the host).
+    const QUEUE_SLOTS = 10;
+    function queueId(k) { return PREFIX + 'queue-' + k; }
+    // Strangers get a random name (nobody sees what you typed), at most NAME_LENGTH letters
+    const NAME_WORDS = [
+        ['Swift', 'Quick', 'Bold', 'Calm', 'Lucky', 'Sly', 'Brave', 'Cool', 'Wild', 'Sharp', 'Steady', 'Sunny', 'Icy', 'Royal', 'Smooth'],
+        ['Hawk', 'Fox', 'Tiger', 'Comet', 'Rocket', 'Falcon', 'Otter', 'Wolf', 'Panda', 'Viper', 'Bison', 'Eagle', 'Lynx', 'Moose', 'Shark']
+    ];
+    function makeOnlineName(random) {
+        random = random || Math.random;
+        const pick = (list) => list[Math.floor(random() * list.length)];
+        let name = pick(NAME_WORDS[0]) + ' ' + pick(NAME_WORDS[1]);
+        while (name.length > NAME_LENGTH) name = pick(NAME_WORDS[0]) + ' ' + pick(NAME_WORDS[1]);
+        return name;
+    }
+
+    const logic = { QUEUE_SLOTS, queueId, makeOnlineName, NAME_WORDS, PROTOCOL, PREFIX, CODE_LETTERS, CODE_LENGTH, NAME_LENGTH, MESSAGES, makeCode, cleanCode, validCode, peerId, cleanName, checkMessage };
     if (typeof document === 'undefined') return logic;
 
     // ================= The connection (browser only) =================
@@ -142,7 +164,8 @@ const Net = (function () {
     // What the screens show. status: 'idle', 'starting', 'waiting' (host, no
     // guest yet), 'joining', 'connected', 'closed'
     // (myMoney / theirMoney: each player's money spot; some cards need the other player's)
-    const state = { role: null, code: '', status: 'idle', me: '', them: '', ping: null, error: '', myMoney: 3, theirMoney: 3 };
+    // (matched: this connection came from Find a match; searchSince: when the search began)
+    const state = { role: null, code: '', status: 'idle', me: '', them: '', ping: null, error: '', myMoney: 3, theirMoney: 3, matched: false, searchSince: 0 };
     let peer = null, conn = null, pingTimer = null, giveUpTimer = null, lastHeard = 0, helloDone = false;
     const listeners = {};
     function on(type, fn) { (listeners[type] = listeners[type] || []).push(fn); }
@@ -162,6 +185,7 @@ const Net = (function () {
     function stop(error) {
         clearInterval(pingTimer); clearTimeout(giveUpTimer);
         pingTimer = giveUpTimer = null;
+        if (search) { clearInterval(search.scanTimer); clearTimeout(search.helloTimer); search = null; }
         if (conn) { try { conn.close(); } catch (e) { /* already closed */ } }
         path.state = ''; path.found = {};
         if (peer) { try { peer.destroy(); } catch (e) { /* already gone */ } }
@@ -169,11 +193,14 @@ const Net = (function () {
         helloDone = false;
         state.ping = null;
         setStatus(error ? 'closed' : 'idle', error);
-        if (!error) { state.role = null; state.code = ''; state.them = ''; }
+        if (!error) { state.role = null; state.code = ''; state.them = ''; state.matched = false; }
     }
+    // (session counts each host, join or search, so a goodbye's late stop never ends a newer one)
+    let session = 0;
     function leave() {
         if (conn && conn.open) send({ t: 'bye' });
-        setTimeout(() => stop(), 50);       // a moment for the goodbye to go out
+        const mine = session;
+        setTimeout(() => { if (session === mine) stop(); }, 50);       // a moment for the goodbye to go out
     }
 
     // Give up after a while. With a fallback (and no message) the reason is
@@ -235,7 +262,7 @@ const Net = (function () {
     function useConnection(c) {
         conn = c;
         watchPath(c);
-        c.on('open', () => {
+        const opened = () => {
             send({ t: 'hello', name: state.me, protocol: PROTOCOL, money: state.myMoney });
             lastHeard = performance.now();
             clearInterval(pingTimer);
@@ -243,7 +270,8 @@ const Net = (function () {
                 if (performance.now() - lastHeard > LOST_AFTER) { stop(`Lost the connection to ${state.them || 'the other player'}.`); return; }
                 send({ t: 'ping', at: performance.now() });
             }, PING_EVERY);
-        });
+        };
+        if (c.open) opened(); else c.on('open', opened);       // (a match found by scanning is already open)
         c.on('data', (data) => {
             const m = checkMessage(data);
             if (!m) return;
@@ -254,23 +282,36 @@ const Net = (function () {
                 state.theirMoney = Math.max(1, Math.min(5, Math.round(m.money))) || 3;
                 helloDone = true;
                 clearTimeout(giveUpTimer);
+                if (search) {
+                    // Find a match: this is the one. Give the waiting spot back (the line to
+                    // the other player stays open; only the PeerJS server lets go of the spot).
+                    clearInterval(search.scanTimer); clearTimeout(search.helloTimer);
+                    const spot = search.slot;
+                    search = null;
+                    state.matched = true;
+                    if (spot >= 0 && peer) { try { peer.disconnect(); } catch (e) { /* ignore */ } }
+                }
                 setStatus('connected');
                 return;
             }
+            // someone else got there first: keep looking (or, with a code, the room is full)
+            if (m.t === 'full' && !helloDone) { if (search) dropCandidate(c); else stop('That game already has two players.'); return; }
             if (!helloDone) return;                     // nothing counts before the hello
             if (m.t === 'ping') { send({ t: 'pong', at: m.at }); return; }
             if (m.t === 'pong') { state.ping = Math.round(performance.now() - m.at); emit('status', state); return; }
             if (m.t === 'bye') { stop(`${state.them} left the game.`); return; }
             emit(m.t, m);
         });
-        c.on('close', () => { if (conn === c) stop(`${state.them || 'The other player'} left the game.`); });
-        c.on('error', () => { if (conn === c) stop('The connection to the other player failed. Try again.'); });
+        // (while finding a match, a line that closes before the hello just means keep looking)
+        c.on('close', () => { if (conn !== c) return; if (search && !helloDone) dropCandidate(c); else stop(`${state.them || 'The other player'} left the game.`); });
+        c.on('error', () => { if (conn !== c) return; if (search && !helloDone) dropCandidate(c); else stop('The connection to the other player failed. Try again.'); });
     }
 
     // ---------- Host: make a room and wait for a friend ----------
     // money (optional): your money spot, 1-5 (sent in the hello)
     async function host(name, money) {
         stop();
+        session++;
         state.role = 'host'; state.me = cleanName(name, 'Host'); state.myMoney = money || 3;
         setStatus('starting');
         try { await loadPeerJS(); } catch (e) { stop("Can't load the online play library. Check the internet connection."); return; }
@@ -304,6 +345,7 @@ const Net = (function () {
     // ---------- Join a friend's room ----------
     async function join(code, name, money) {
         stop();
+        session++;
         code = cleanCode(code);
         if (!validCode(code)) { setStatus('closed', `A room code has ${CODE_LENGTH} letters and numbers.`); return; }
         state.role = 'guest'; state.code = code; state.me = cleanName(name, 'Guest'); state.myMoney = money || 3;
@@ -322,10 +364,106 @@ const Net = (function () {
         p.on('error', (err) => { if (peer === p) stop(explain(err)); });
     }
 
+    // ---------- Find a match ----------
+    const SCAN_MS = 3500;               // how long to wait for an answer from the waiting spots
+    const LOOK_EVERY = 4000;            // someone waiting looks at the spots below theirs this often (ms)
+    const HELLO_MS = 10000;             // a match that does not finish saying hello in this long is dropped
+    let search = null;                  // while finding a match: { slot (-1 = none yet), scanTimer, helloTimer }
+
+    async function findMatch(name, money) {
+        stop();
+        session++;
+        const mine = search = { slot: -1, scanTimer: null, helloTimer: null };
+        state.role = 'searching'; state.me = cleanName(name, 'Player'); state.myMoney = money || 3;
+        state.searchSince = Date.now(); state.code = '';
+        setStatus('searching');
+        try { await loadPeerJS(); } catch (e) { stop("Can't load the online play library. Check the internet connection."); return; }
+        if (search !== mine) return;                    // cancelled while it loaded
+        const p = new Peer(PEER_OPTIONS);
+        peer = p;
+        giveUpIn(CONNECT_SECONDS, explain({ type: 'network' }));
+        p.on('open', () => {
+            clearTimeout(giveUpTimer);
+            // is anyone waiting? if nobody answers, wait in the lowest free spot
+            scanSlots(p, 0, QUEUE_SLOTS, () => claimSlot(0, mine));
+        });
+        p.on('error', (err) => { if (peer === p && err.type !== 'peer-unavailable') stop(explain(err)); });
+    }
+    // Try every waiting spot in [from, to) at once; the first to answer is the match
+    function scanSlots(p, from, to, nobody) {
+        const mine = search, tries = [];
+        let taken = false;
+        for (let k = from; k < to; k++) {
+            const c = p.connect(queueId(k), { reliable: true });
+            tries.push(c);
+            c.on('open', () => {
+                if (taken || conn || search !== mine) { c.close(); return; }
+                taken = true;
+                for (const other of tries) if (other !== c) other.close();
+                state.role = 'guest';                   // (the one who was waiting hosts)
+                candidate(c);
+            });
+        }
+        setTimeout(() => {
+            for (const c of tries) if (!c.open) c.close();
+            if (!taken && search === mine && nobody) nobody();
+        }, SCAN_MS);
+    }
+    // Wait in spot k (or the next free one)
+    function claimSlot(k, mine) {
+        if (search !== mine) return;
+        if (k >= QUEUE_SLOTS) { stop('Lots of people are looking for a match right now. Try again in a minute.'); return; }
+        const old = peer;
+        const p = new Peer(queueId(k), PEER_OPTIONS);
+        peer = p;
+        mine.slot = k;
+        if (old) { try { old.destroy(); } catch (e) { /* gone */ } }
+        p.on('open', () => {
+            if (search !== mine) return;
+            // whoever waits in a lower spot is the host: try them every few seconds
+            if (k > 0) mine.scanTimer = setInterval(() => { if (!conn && peer === p && search === mine) scanSlots(p, 0, k, null); }, LOOK_EVERY);
+        });
+        p.on('connection', (c) => {
+            if (conn || search !== mine) {          // already busy with someone
+                c.on('open', () => { try { c.send({ t: 'full' }); } catch (e) { /* ignore */ } setTimeout(() => c.close(), 300); });
+                return;
+            }
+            state.role = 'host';
+            candidate(c);
+        });
+        p.on('error', (err) => {
+            if (peer !== p) return;
+            if (err.type === 'unavailable-id') { try { p.destroy(); } catch (e) { /* gone */ } claimSlot(k + 1, mine); return; }     // taken: the next spot
+            if (err.type === 'peer-unavailable') return;     // (a spot below with nobody in it)
+            stop(explain(err));
+        });
+        p.on('disconnected', () => { if (peer === p && !conn && search === mine) { try { p.reconnect(); } catch (e) { /* ignore */ } } });
+    }
+    // A possible match: it counts once the two have said hello
+    function candidate(c) {
+        const mine = search;
+        useConnection(c);
+        clearTimeout(mine.helloTimer);
+        mine.helloTimer = setTimeout(() => { if (conn === c && !helloDone) dropCandidate(c); }, HELLO_MS);
+    }
+    // That one fell through (they matched someone else, or never finished): keep looking
+    function dropCandidate(c) {
+        if (conn !== c || !search) return;
+        conn = null;
+        helloDone = false;
+        clearInterval(pingTimer); clearTimeout(giveUpTimer); clearTimeout(search.helloTimer);
+        try { c.close(); } catch (e) { /* closed */ }
+        state.role = 'searching';
+        setStatus('searching');
+        const mine = search, p = peer;
+        // not waiting in a spot yet: look again, then wait
+        if (mine.slot < 0 && p) setTimeout(() => { if (search === mine && !conn && peer === p) scanSlots(p, 0, QUEUE_SLOTS, () => claimSlot(0, mine)); }, 500);
+    }
+
     // Leaving the page: tell the other player at once
     window.addEventListener('pagehide', () => { if (conn && conn.open) send({ t: 'bye' }); });
 
-    return Object.assign(logic, { host, join, leave, send, on, state, connected: () => state.status === 'connected' });
+    return Object.assign(logic, { host, join, findMatch, leave, send, on, state, connected: () => state.status === 'connected' });
 })();
 
 if (typeof module !== 'undefined') module.exports = Net;

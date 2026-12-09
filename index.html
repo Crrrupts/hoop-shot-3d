@@ -322,7 +322,7 @@
             <div class="mp-choices">
                 <button class="mp-choice" id="mp-coop"><b>Co-op</b><span>Two players on one computer: split screen, one keyboard.</span></button>
                 <button class="mp-choice" id="mp-local"><b>Local multiplayer</b><span>Two computers on the same Wi-Fi. One hosts, the other joins with a code.</span></button>
-                <button class="mp-choice" id="mp-online" disabled aria-disabled="true"><b>Online multiplayer</b><span>Play people anywhere.</span><em>Coming soon</em></button>
+                <button class="mp-choice" id="mp-online"><b>Online multiplayer</b><span>Play someone anywhere. The game finds you an opponent.</span></button>
             </div>
             <button class="back-btn">Back</button>
         </div>
@@ -339,6 +339,24 @@
             </table>
             <label>Court <select id="versus-court"></select></label>
             <button id="versus-play" class="big">Play</button>
+            <button class="back-btn" data-back="multiplayer">Back</button>
+        </div>
+
+        <!-- Online multiplayer: Find a match (net.js pairs you with someone; menus.js runs this screen) -->
+        <div class="screen" id="screen-matchmaking">
+            <h2>Online multiplayer</h2>
+            <p class="small">A 2-minute race against someone anywhere, with power-ups. You get a random name, so nobody sees yours. No gold or XP online.</p>
+            <div class="mm-box">
+                <svg class="mm-ball" viewBox="0 0 64 64" aria-hidden="true">
+                    <circle cx="32" cy="32" r="29" class="leather"/>
+                    <path d="M3 32 H61 M32 3 V61 M12 11 C22 20 22 44 12 53 M52 11 C42 20 42 44 52 53" class="seam"/>
+                </svg>
+                <p id="mm-status" role="status"></p>
+                <p class="small" id="mm-detail"></p>
+            </div>
+            <p class="small online-error" id="mm-error" role="alert"></p>
+            <button id="mm-again" class="big">Find a match</button>
+            <button id="mm-cancel">Cancel</button>
             <button class="back-btn" data-back="multiplayer">Back</button>
         </div>
 

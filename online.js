@@ -154,7 +154,18 @@ const Online = (function () {
     }
 
     // ---------- The other player left ----------
+    // Find a match: once paired, the host starts the match on a random court after a moment
+    let autoStart = null, autoStarted = false;      // (once per pairing; after that it is Rematch)
     Net.on('status', (s) => {
+        if (s.status === 'connected' && s.matched && isHost() && !autoStarted) {
+            autoStarted = true;
+            autoStart = setTimeout(() => {
+                autoStart = null;
+                const courts = Courts.LIST.map((c) => c.id);
+                if (Net.connected() && !inMatch()) hostStart(courts[Math.floor(Math.random() * courts.length)]);
+            }, 2500);
+        }
+        if (s.status !== 'connected') { clearTimeout(autoStart); autoStart = null; autoStarted = false; }
         if (s.status !== 'closed') return;
         clearInterval(clockTimer);
         if (inMatch()) {

@@ -1682,3 +1682,30 @@ body.show-fps #frame-stats, #frame-stats.full { display: block; }
 .screen button.mp-choice:focus-visible { outline: 3px solid #ffd34d; outline-offset: 3px; }
 /* not ready yet: greyed out */
 .screen button.mp-choice:disabled { opacity: 0.45; cursor: not-allowed; border-color: #6b7a92; box-shadow: none; }
+
+/* ---------- Online multiplayer: Find a match (menus.js) ---------- */
+.mm-box {
+    width: 420px;
+    padding: 18px 20px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    background: rgba(16, 24, 38, 0.92);
+    border: 3px solid #fff;
+    border-radius: 22px;
+    font-family: system-ui, 'Segoe UI', sans-serif;
+}
+.mm-ball { width: 72px; height: 72px; animation: mm-bounce 0.9s ease-in-out infinite; }
+.mm-ball .leather { fill: #e8772e; stroke: #fff; stroke-width: 3; }
+.mm-ball .seam { fill: none; stroke: #2b1608; stroke-width: 2; stroke-linecap: round; }
+#mm-status { font-size: 22px; font-weight: bold; margin: 2px 0; }
+#mm-detail { max-width: 380px; line-height: 1.4; }
+/* paired: the ball stops and the line turns orange */
+#screen-matchmaking.found .mm-ball { animation: none; }
+#screen-matchmaking.found #mm-status { color: #ef7d2d; }
+@keyframes mm-bounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-14px); }
+}
+@media (prefers-reduced-motion: reduce) { .mm-ball { animation: none; } }

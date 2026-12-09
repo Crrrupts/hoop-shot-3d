@@ -10,7 +10,7 @@ const Menus = (function () {
     // ---------- Showing one screen at a time ----------
     function show(name) {
         // leaving the Local multiplayer screen ends the connection (the match and its results keep it)
-        if (name !== 'online' && name !== 'result' && typeof Net !== 'undefined' && Net.state.role) Net.leave();
+        if (name !== 'online' && name !== 'matchmaking' && name !== 'result' && typeof Net !== 'undefined' && Net.state.role) Net.leave();
         overlay.style.display = 'flex';
         for (const screen of overlay.querySelectorAll('.screen')) {
             screen.style.display = screen.id === 'screen-' + name ? 'flex' : 'none';
@@ -29,6 +29,7 @@ const Menus = (function () {
     $('btn-quick').addEventListener('click', () => show('quick'));
     $('btn-versus').addEventListener('click', () => show('multiplayer'));
     $('mp-coop').addEventListener('click', () => show('versus'));
+    $('mp-online').addEventListener('click', () => { show('matchmaking'); findMatch(); });
     $('mp-local').addEventListener('click', () => {
         $('online-name').value = $('online-name').value || Leaderboards.getName() || '';
         show('online');
@@ -186,6 +187,34 @@ const Menus = (function () {
         lastOnline = s.status;
     }
     let lastOnline = 'idle';
+
+    // ---------- Online multiplayer: Find a match (net.js) ----------
+    // The search starts as soon as the screen opens. Once two people are paired,
+    // the match starts by itself (online.js). Strangers get a random name.
+    function findMatch() {
+        Net.findMatch(Net.makeOnlineName(), moneySpot());
+        showMatchmaking(Net.state);
+    }
+    $('mm-again').addEventListener('click', (e) => { e.target.blur(); findMatch(); });
+    $('mm-cancel').addEventListener('click', (e) => { e.target.blur(); Net.leave(); show('multiplayer'); });
+    function showMatchmaking(s) {
+        const searching = s.status === 'searching' || (s.status === 'idle' && s.role === 'searching');
+        const found = s.status === 'connected' && s.matched;
+        const failed = s.status === 'closed';
+        $('screen-matchmaking').classList.toggle('found', found);
+        $('mm-status').textContent = found ? `Matched with ${s.them}!` : searching ? 'Finding a match...' : failed ? 'No match' : '';
+        const secs = Math.max(0, Math.floor((Date.now() - s.searchSince) / 1000));
+        const waited = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+        $('mm-detail').textContent = found ? `You are ${s.me}. The match starts in a moment.`
+            : searching ? `You are ${s.me}. Waiting ${waited}.` + (secs >= 30 ? ' Nobody else is looking right now: ask a friend to choose Online multiplayer too, or play them with a code in Local multiplayer.' : '')
+            : '';
+        $('mm-error').textContent = failed ? s.error : '';
+        $('mm-again').style.display = failed ? '' : 'none';
+        $('mm-cancel').style.display = searching ? '' : 'none';
+    }
+    Net.on('status', (s) => { if (s.matched || s.role === 'searching' || $('screen-matchmaking').style.display === 'flex') showMatchmaking(s); });
+    // the waiting time counts up while the screen is open
+    setInterval(() => { if ($('screen-matchmaking').style.display === 'flex' && Net.state.status === 'searching') showMatchmaking(Net.state); }, 1000);
 
     // ---------- Two players on one computer ----------
     for (const court of Courts.LIST) $('versus-court').add(new Option(`${court.name} (${court.difficulty})`, court.id));

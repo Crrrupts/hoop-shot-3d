@@ -37,6 +37,16 @@ check('messages: an object without a type is ignored', !ok({ name: 'Sam' }));
 check('messages: inherited names are not types', !ok({ t: 'toString' }) && !ok({ t: 'constructor' }));
 check('messages: a huge message is ignored', !ok({ t: 'hello', name: 'x'.repeat(10000), protocol: 1, money: 3 }));
 
+// ---------- Find a match ----------
+check('matchmaking: 10 waiting spots, each its own id', Net.QUEUE_SLOTS === 10 && new Set([...Array(10).keys()].map(Net.queueId)).size === 10);
+check('matchmaking: the spots include the protocol, so two versions never meet', Net.queueId(0) === 'hoopshot3d-v' + Net.PROTOCOL + '-queue-0');
+check('matchmaking: a spot never looks like a room code', !Net.validCode(Net.queueId(3).slice(-5)) || Net.queueId(3) !== Net.peerId(Net.queueId(3).slice(-5)));
+const names = [];
+for (let i = 0; i < 300; i++) names.push(Net.makeOnlineName());
+check('online names: two words, at most ' + Net.NAME_LENGTH + ' letters', names.every((n) => n.split(' ').length === 2 && n.length <= Net.NAME_LENGTH));
+check('online names: plenty of different ones', new Set(names).size > 100);
+check('online names: made only from the word lists', names.every((n) => Net.NAME_WORDS[0].includes(n.split(' ')[0]) && Net.NAME_WORDS[1].includes(n.split(' ')[1])));
+
 // ---------- Match messages ----------
 const start = { t: 'start', court: 'ymca', seed: 2176782335, home: 'host', moneyRackAt: 61.5, length: 120, difficulty: 'Hard' };
 check('match: a start with the biggest seed is accepted', ok(start));
