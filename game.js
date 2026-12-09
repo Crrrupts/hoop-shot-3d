@@ -23,7 +23,7 @@ const Game = (function () {
         pickGapMin: 20,             // a power-up pick comes every 20-30 seconds...
         pickGapMax: 30,
         earlyPickMakes: 2,          // ...but the first one comes early, at your 2nd make
-        pickChooseTime: 5,          // seconds to choose; after that you get no card (but better odds next time)
+        pickChooseTime: 15,         // seconds to choose; after that you get no card (but better odds next time)
         courtGap: 15,               // the rival's hoop stands this far to the right (meters)
         shotCooldown: 0.15,         // shortest time between two of your shots
         maxBalls: 12,               // most balls one shooter can have in the air
@@ -119,6 +119,7 @@ const Game = (function () {
             effects: {},                // active power-ups (see powerups.js)
             hoopClock: 0,
             cooldown: 0,
+            clockCut: 0,                // seconds cut off the END of this shooter's clock (Shot Clock card; see timeLeftFor)
             spotStats: SPOTS.map(() => ({ made: 0, attempts: 0 })),     // makes and attempts at each spot
             ai: null                    // rival only: { accuracy, pace, maxRarity, timer }
         };
@@ -133,6 +134,8 @@ const Game = (function () {
         elapsed: 0,                     // seconds played (pauses do not count)
         overtime: false,
         buzzer: false,                  // the clock hit 0; waiting for balls still in the air
+        refLeft: 0,                     // Ref card: seconds left of one shooter shooting alone after regulation
+        refShooter: null,               // ...and who that is
         pickNumber: 0,
         nextPickAt: 0,
         pick: null,                     // during a pick: { buff, sabotage, timeLeft, row }
@@ -595,9 +598,47 @@ const Game = (function () {
         emit('bounce', { ball: ball, surface: surface, speed: speed });
     };
 
+    // ---------- Each player's clock ----------
+    // The game clock (state.timeLeft) is shared and is what the HUD shows.
+    // Each shooter also has clockCut: seconds cut off the END of their own
+    // clock (0 = none; the Shot Clock card adds 15). So one player can stop
+    // shooting earlier than the other. It resets when overtime starts.
+    function timeLeftFor(shooter) {
+        return Math.max(0, state.timeLeft - shooter.clockCut);
+    }
+    // Can this shooter's clock still shoot? During the Ref card's extra
+    // seconds only the Ref's owner can.
+    function clockRunning(shooter) {
+        if (state.refLeft > 0) return shooter === state.refShooter;
+        return timeLeftFor(shooter) > 0;
+    }
+    // The one shooter who holds the Ref card when regulation ends (both = they cancel out)
+    function refShooter() {
+        const holders = [player, rival].filter((s) => PU.has(s, 'ref'));
+        return holders.length === 1 ? holders[0] : null;
+    }
+    // Send the clock to the HUD: the shared clock, plus a short note when a
+    // player's clock ends early or the Ref is running.
+    let clockShown = '';
+    function showClock(force) {
+        const seconds = Math.ceil(state.refLeft > 0 ? state.refLeft : state.timeLeft);
+        let note = '';
+        if (state.refLeft > 0) note = 'REF: ' + (state.refShooter === player && !state.twoPlayer ? 'YOU' : state.refShooter.name) + ' ALONE';
+        else {
+            const cuts = [player, rival].filter((s) => s.clockCut > 0)
+                .map((s) => (s === player && !state.twoPlayer ? 'YOU' : s.name.toUpperCase()) + ' -' + Math.round(s.clockCut) + 's');
+            note = cuts.join(' ');
+        }
+        const key = seconds + '|' + state.overtime + '|' + note;
+        if (key === clockShown && !force) return;
+        clockShown = key;
+        hud('updateTime', seconds, state.overtime, note);
+    }
+
     // ---------- Throwing ----------
     function canShoot(shooter) {
         return state.mode === 'playing' && !state.buzzer && shooter.cooldown <= 0 &&
+            clockRunning(shooter) &&
             !PU.has(opponentOf(shooter), 'freeze') &&       // frozen by the opponent's Time Freeze
             shooter.balls.length < SETTINGS.maxBalls;
     }
@@ -660,6 +701,7 @@ const Game = (function () {
     // Called by input.js when Space is released
     function shoot(power, aimX, aimY) {
         if (state.mode === 'playing' && PU.has(rival, 'freeze')) hud('showToast', 'Frozen by Time Freeze!', 'sabotage');
+        if (state.mode === 'playing' && !state.buzzer && !clockRunning(player)) hud('showToast', state.refLeft > 0 ? 'The Ref only lets ' + rival.name + ' shoot' : 'Your clock ran out!', 'sabotage');
         shootAs(player, power, aimX, aimY);
     }
     // Called by input.js when Player 2 releases Enter (two-player)
@@ -948,7 +990,7 @@ const Game = (function () {
             s.spotStats = SPOTS.map(() => ({ made: 0, attempts: 0 }));
             s.score = 0; s.streak = 0; s.bestStreak = 0; s.made = 0; s.attempts = 0; s.combo = 0; s.bestCombo = 0; s.cardsUsed = [];
             s.balls = []; s.pending = []; s.effects = {}; s.queue = [];
-            s.hoopClock = 0; s.cooldown = 0;
+            s.hoopClock = 0; s.cooldown = 0; s.clockCut = 0;
             s.hoop.offset[0] = 0; s.hoop.slippery = false;
         }
         applyCourtRules();
@@ -988,6 +1030,8 @@ const Game = (function () {
         state.elapsed = 0;
         state.overtime = false;
         state.buzzer = false;
+        state.refLeft = 0;
+        state.refShooter = null;
         state.pickNumber = 0;
         state.nextPickAt = randomBetween(SETTINGS.pickGapMin, SETTINGS.pickGapMax);
         state.pick = null;
@@ -1008,7 +1052,7 @@ const Game = (function () {
         }
 
         showScores();
-        hud('updateTime', Math.ceil(state.timeLeft), false);
+        showClock(true);
         hud('updateEffects', []);
         hud('hidePick');
         hud('showCourt', state.court);
@@ -1043,6 +1087,15 @@ const Game = (function () {
         shooter.balls = shooter.balls.filter((b) => !b.dead);
     }
 
+    // The clock (and any Ref time) is over: no new shots. Balls already in
+    // the air still count (buzzer beaters).
+    function buzzer() {
+        state.buzzer = true;
+        state.refShooter = null;
+        sound('buzzer');
+        emit('buzzer');
+    }
+
     // The clock reached 0 and every ball has landed
     function endOfClock() {
         // the tutorial race must reach overtime: if you somehow pulled more than
@@ -1061,7 +1114,9 @@ const Game = (function () {
             state.overtime = true;
             state.buzzer = false;
             state.timeLeft = SETTINGS.overtimeLength;
-            hud('updateTime', Math.ceil(state.timeLeft), true);
+            player.clockCut = 0;            // overtime starts both clocks fresh
+            rival.clockCut = 0;
+            showClock(true);
             hud('showBanner', 'OVERTIME', 'overtime');
             emit('overtime');
             startPick();
@@ -1119,23 +1174,36 @@ const Game = (function () {
         PU.tick(player, dt);
         PU.tick(rival, dt);
 
-        if (!state.buzzer && !frozen && !state.practice) {
-            const before = Math.ceil(state.timeLeft);
+        if (state.refLeft > 0) {
+            // the Ref card: one shooter has a few seconds alone after regulation
+            state.refLeft = Math.max(0, state.refLeft - dt);
+            showClock();
+            if (state.refLeft <= 0) buzzer();
+        } else if (!state.buzzer && !frozen && !state.practice) {
             state.timeLeft = Math.max(0, state.timeLeft - dt);
             state.elapsed += dt;
-            if (Math.ceil(state.timeLeft) !== before) hud('updateTime', Math.ceil(state.timeLeft), state.overtime);
+            showClock();
             if (state.timeLeft <= 0) {
-                // balls already in the air still count (buzzer beaters)
-                state.buzzer = true;
-                sound('buzzer');
-                emit('buzzer');
+                // Ref: when regulation ends, its owner gets extra seconds to
+                // shoot alone. The overtime check waits until after them.
+                const ref = state.overtime ? null : refShooter();
+                if (ref) {
+                    state.refShooter = ref;
+                    state.refLeft = PU.power(ref, 'ref') || 10;
+                    delete ref.effects.ref;         // used up
+                    hud('showBanner', 'REF: ' + (ref === player && !state.twoPlayer ? 'YOU SHOOT' : ref.name + ' SHOOTS') + ' ALONE', 'overtime');
+                    emit('ref', { shooter: ref });
+                    showClock(true);
+                } else {
+                    buzzer();
+                }
             }
         }
 
         // Money Rack: a surprise 10 seconds where every make pays double
         if (state.moneyRack > 0) {
             state.moneyRack = Math.max(0, state.moneyRack - dt);
-        } else if (!state.overtime && !state.buzzer && state.moneyRackAt > 0 && state.elapsed >= state.moneyRackAt) {
+        } else if (!state.overtime && !state.buzzer && state.refLeft === 0 && state.moneyRackAt > 0 && state.elapsed >= state.moneyRackAt) {
             state.moneyRackAt = 0;
             state.moneyRack = SETTINGS.moneyRackLength;
             hud('showBanner', 'MONEY RACK', 'money');
@@ -1177,7 +1245,7 @@ const Game = (function () {
 
         if (state.buzzer) {
             if (ballsInPlay() === 0) endOfClock();
-        } else if (!frozen && !state.practice) {
+        } else if (!frozen && !state.practice && state.refLeft === 0) {
             // the first pick comes early if you already made 2 shots
             const makes = state.twoPlayer ? Math.max(player.made, rival.made) : player.made;
             const early = state.pickNumber === 0 && makes >= SETTINGS.earlyPickMakes &&
@@ -1199,7 +1267,8 @@ const Game = (function () {
         state, player, rival, SPOTS, SETTINGS, TIERS, RIVALS, SEED_RANGE,
         start, shoot, shoot2, update, on,
         spotPosition, shotVelocity, makeWindow, tierFor, pointsFor, perfectAim, powerZone, aimZone, makeWindowFull, greenZone, zoneVisible, aimShake, lean, fanFavorite, heatTier, pullFans,
-        throwBall, applyCard, choosePick, opponentOf, setCourt, forcePick, clearBalls, quit, pause, resume, tutorialMoneySpot, seededRandom
+        throwBall, applyCard, choosePick, opponentOf, setCourt, forcePick, clearBalls, quit, pause, resume, tutorialMoneySpot, seededRandom,
+        timeLeftFor, clockRunning, canShoot
     };
     return api;
 })();

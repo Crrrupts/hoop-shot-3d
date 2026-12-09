@@ -234,7 +234,7 @@ for (const rarity of PowerUps.RARITIES) {
 }
 check('the pick reel slows down and lands on the real rarity exactly on time', reelOk);
 check('just before landing it teases one rarity higher (nothing above mythic)', teaseOk);
-check('both cards land within the first 1.5 of the 5 seconds', Game.SETTINGS.pickChooseTime - 1.5 >= 3);
+check('both cards land within the first 1.5 of the 15 seconds', Game.SETTINGS.pickChooseTime - 1.5 >= 3);
 
 // ---------- Power-up effects ----------
 const card = (id) => PowerUps.byId(id);
@@ -334,8 +334,8 @@ run(1);
 check('the clock is frozen during a pick', state.timeLeft === clock);
 check('a pick shows one buff and one sabotage', state.pick.buff.side === 'buff' && state.pick.sabotage.side === 'sabotage');
 let waited = 1;
-while (state.mode === 'picking' && waited < 20) { Game.update(1 / 60); waited += 1 / 60; }
-check('the pick ends after 5 seconds at most', state.mode === 'playing' && state.pick === null && waited < 5.1,
+while (state.mode === 'picking' && waited < 30) { Game.update(1 / 60); waited += 1 / 60; }
+check('the pick ends after 15 seconds at most', state.mode === 'playing' && state.pick === null && waited < 15.1 && waited > 5.1,
     'ended after at most ' + waited.toFixed(1) + ' s');
 check('skipping a pick gives no card, but a bonus for the next pick',
     Object.keys(player.effects).length === 0 && player.streak === 2 && player.skippedLast === true);
@@ -441,6 +441,39 @@ Game.choosePick('buff');
 run(100);       // 60 s of overtime plus another pick and a possible Time Freeze
 // the test rival never shoots, so overtime ends tied
 check('still tied after overtime ends as a tie game', state.mode === 'gameover' && state.result === 'tie');
+
+// ---------- Each player's own clock end (for Shot Clock and Ref) ----------
+Game.start({ freeSpots: true, rival: noCards, length: 30 });
+state.nextPickAt = Infinity; state.pickNumber = 99;
+player.clockCut = 15;               // what the Shot Clock card does
+run(10);
+check('with 15 s cut off your clock you can still shoot before then', Game.canShoot(player) && Game.timeLeftFor(player) > 4);
+run(6);                             // 14 s left on the shared clock
+check('...then you stop 15 s early while the opponent keeps going', !Game.canShoot(player) && Game.canShoot(rival) &&
+    Game.timeLeftFor(player) === 0 && state.timeLeft > 13 && !state.buzzer);
+const triesBefore = player.attempts;
+Game.shoot(goodPower(player), 0, 0);
+check('...a shot after your clock ran out does nothing', player.attempts === triesBefore);
+run(15);
+check('...and the game still ends at the shared buzzer', state.mode === 'picking' && state.overtime && player.clockCut === 0,
+    'mode ' + state.mode);
+
+function refGame(you, them, extra) {
+    Game.start({ freeSpots: true, rival: noCards, length: 5 });
+    state.nextPickAt = Infinity; state.pickNumber = 99;
+    player.score = you; rival.score = them;
+    player.effects.ref = { level: 1, left: 0, power: 10 };      // what the Ref card gives
+    run(5.1);
+    const during = state.refLeft > 9 && state.refShooter === player && Game.canShoot(player) && !Game.canShoot(rival) &&
+        !state.buzzer && !state.overtime && state.mode === 'playing';
+    player.score += extra;              // points scored during the Ref's seconds
+    run(10.5);
+    return during;
+}
+check('Ref: when regulation ends, its owner gets 10 seconds alone', refGame(20, 15, 0));
+check('...the overtime check comes after it: still within 10, overtime', state.overtime && state.mode === 'picking');
+refGame(20, 15, 6);
+check('...more than 10 ahead after the Ref: the game ends with no overtime', state.mode === 'gameover' && !state.overtime && state.result === 'win');
 
 // ---------- Courts ----------
 // Total width of the scoring power window over all 5 spots (bigger = easier)
@@ -560,7 +593,7 @@ for (let i = 0; i < 4; i++) {
     Game.start({ freeSpots: true, twoPlayer: true, court: 'home', length: 180 });
     Game.forcePick();
     if (state.pick.row !== PowerUps.ODDS.picks[0]) multiOdds = false;
-    run(6);         // nobody picks: after 5 seconds both players skip
+    run(16);        // nobody picks: after 15 seconds both players skip
     if (state.mode !== 'playing' || !player.skippedLast || !rival.skippedLast) multiOdds = false;
     if (Object.keys(player.effects).length || Object.keys(rival.effects).length) multiOdds = false;
 }
@@ -568,7 +601,7 @@ check('two-player uses the same odds table; when the timer runs out both players
 Game.start({ freeSpots: true, twoPlayer: true, court: 'home', length: 180 });
 Game.forcePick();
 Game.choosePick('buff', player);
-run(6);
+run(16);
 check('two-player: one player can pick while the other skips', state.mode === 'playing' && !player.skippedLast && rival.skippedLast);
 Game.start({ freeSpots: true, rival: noCards, court: 'home', length: 60 });
 check('a normal match after two-player has an AI rival again', !state.twoPlayer && rival.ai !== null && player.name === 'You');

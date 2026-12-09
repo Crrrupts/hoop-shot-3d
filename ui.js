@@ -71,15 +71,18 @@ function updateStreak(count, tierName, hint) {
     document.getElementById('glow').className = streakDisplay.className;
 }
 
-function updateTime(secondsLeft, overtime) {
+// note (optional): a short line after the clock, e.g. "YOU -15s" when the
+// Shot Clock cut your clock, or "REF: P1 ALONE" during the Ref card's extra seconds
+function updateTime(secondsLeft, overtime, note) {
     const minutes = Math.floor(secondsLeft / 60);
     const seconds = secondsLeft % 60;
-    timeDisplay.textContent = `${overtime ? 'OT' : 'TIME'} ${minutes}:${seconds.toString().padStart(2, '0')}`;
+    const extra = note ? ` | ${note}` : '';
+    timeDisplay.textContent = `${overtime ? 'OT' : 'TIME'} ${minutes}:${seconds.toString().padStart(2, '0')}${extra}`;
     // last 10 seconds: the timer turns red and pulses
     timeDisplay.className = secondsLeft <= 10 && secondsLeft > 0 ? 'urgent' : '';
     // two-player shows the clock in the middle
     const center = document.getElementById('time-center');
-    center.textContent = `${overtime ? 'OT ' : ''}${minutes}:${seconds.toString().padStart(2, '0')}`;
+    center.textContent = `${overtime ? 'OT ' : ''}${minutes}:${seconds.toString().padStart(2, '0')}${extra}`;
     center.className = timeDisplay.className;
 }
 
@@ -178,7 +181,7 @@ function placeMark(el, position) {
 // left card lands first, then the right. Every flick ticks; a landing card
 // glows in its rarity's color, and rare or better cards flash with a fanfare.
 // A card can be chosen as soon as it has landed. The whole spin takes
-// 1.5 seconds of the 5 second pick.
+// 1.5 seconds of the 15 second pick.
 const pickOverlay = document.getElementById('pick-overlay');
 const pickCards = { buff: document.getElementById('pick-buff'), sabotage: document.getElementById('pick-sabotage') };
 const RARITY_NAMES = ['common', 'rare', 'epic', 'legendary', 'mythic'];
@@ -250,7 +253,7 @@ function hidePick() {
     pick2Choose = null;
 }
 
-// fraction goes from 1 (5 seconds left) down to 0
+// fraction goes from 1 (the full 15 seconds left) down to 0
 function updatePickTimer(fraction) {
     document.getElementById('pick-timer-fill').style.width = (fraction * 100) + '%';
     document.getElementById('pick2-timer-fill').style.width = (fraction * 100) + '%';

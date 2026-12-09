@@ -494,7 +494,7 @@ const Menus = (function () {
           begin: (t) => { t.until = performance.now() + 9000; $('fan-meter').classList.add('tutorial-glow'); },
           done: (t) => performance.now() > t.until,
           end: () => $('fan-meter').classList.remove('tutorial-glow') },
-        { text: 'Power-up pick! You have 5 seconds. Left = a buff for you, right = a sabotage on your rival. Rarer cards glow. Let the timer run out to SKIP: no card now, but better odds next pick. Pick or skip.',
+        { text: 'Power-up pick! You have 15 seconds. Left = a buff for you, right = a sabotage on your rival. Rarer cards glow. Let the timer run out to SKIP: no card now, but better odds next pick. Pick or skip.',
           begin: () => Game.forcePick(),
           done: (t) => Game.state.mode === 'playing' },
         { text: 'Now the race: 2 minutes against Coach. Most points wins. If it is within 10 points at the buzzer, you play 1 minute of overtime. Good luck!',
@@ -550,7 +550,7 @@ const Menus = (function () {
         if (s.mode === 'picking' && s.overtime && s.pick.buff && s.pick.buff.placeholder) {
             return 'OVERTIME! It was within 10 points. Overtime picks are the rarest of all: take the MYTHIC card on the left (it is yours even if the timer runs out).';
         }
-        if (s.mode === 'picking') return 'A pick: 5 seconds to choose. Skip it (let the timer run out) and your next pick has better odds.';
+        if (s.mode === 'picking') return 'A pick: 15 seconds to choose. Skip it (let the timer run out) and your next pick has better odds.';
         if (s.overtime && PowerUps.has(Game.player, 'placeholder')) {
             return 'Mythic card: every make is worth at least 3 and your green zone is much wider. One minute left: win it!';
         }

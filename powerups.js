@@ -185,6 +185,11 @@ const PowerUps = (function () {
     function level(shooter, id) {
         return shooter.effects[id] ? shooter.effects[id].level : 0;
     }
+    // How strong an effect is (e.g. 0.2 for "+20%"), 0 if the shooter does not have it
+    function power(shooter, id) {
+        const e = shooter.effects[id];
+        return e && e.power ? e.power : 0;
+    }
 
     // Use up one shot or charge of an effect. Returns true if the shooter had it.
     function useOne(shooter, id) {
@@ -198,7 +203,8 @@ const PowerUps = (function () {
     // Count down the timed effects
     function tick(shooter, dt) {
         for (const id in shooter.effects) {
-            if (byId(id).kind !== 'time') continue;
+            const card = byId(id);
+            if (!card || card.kind !== 'time') continue;
             shooter.effects[id].left -= dt;
             if (shooter.effects[id].left <= 0) delete shooter.effects[id];
         }
@@ -209,6 +215,7 @@ const PowerUps = (function () {
         const out = [];
         for (const id in shooter.effects) {
             const card = byId(id), e = shooter.effects[id];
+            if (!card) continue;
             let label = '';
             if (card.kind === 'time') label = Math.ceil(e.left) + 's';
             else if (card.kind === 'game') label = 'Lv ' + e.level;
@@ -218,7 +225,7 @@ const PowerUps = (function () {
         return out;
     }
 
-    return { RARITIES, LIST, ODDS, oddsRow, rollRarity, rollCard, reelFrames, byId, addEffect, has, level, useOne, tick, describe };
+    return { RARITIES, LIST, ODDS, oddsRow, rollRarity, rollCard, reelFrames, byId, addEffect, has, level, power, useOne, tick, describe };
 })();
 
 if (typeof module !== 'undefined') module.exports = PowerUps;
