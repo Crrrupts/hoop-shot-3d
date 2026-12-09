@@ -648,7 +648,7 @@ const Game = (function () {
     function ballThrough(ball, info) {
         ball.resolved = true;
         ball.outcome = { make: true, info: info };
-        sound(info.swish ? 'swish' : 'score');
+        sound('swish');                 // the net, on every make (the rim and board make their own sounds first)
         emit('through', { shooter: ball.owner, ball: ball, swish: info.swish, bank: info.bank, vel: ball.vel.slice() });
         settle(ball.owner);
     }
@@ -658,7 +658,7 @@ const Game = (function () {
         // Rim Magnet: a shot that touched the rim rolls in instead
         if (ball.touchedRim && !ball.bricked && PU.has(ball.owner, 'magnet')) {
             ball.outcome = { make: true, info: { swish: false, bank: !!ball.touchedBoard, magnet: true } };
-            sound('score');
+            sound('swish');
             emit('through', { shooter: ball.owner, ball: ball, swish: false, bank: !!ball.touchedBoard, vel: ball.vel.slice() });
             settle(ball.owner);
             return;

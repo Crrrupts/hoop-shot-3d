@@ -13,7 +13,7 @@ const GameAudio = (function () {
     let context = null;             // the Web Audio "sound card", made at the first sound
     let master = null;              // volume control everything passes through
     let muted = false;
-    const files = {};               // name -> decoded sound file (when the team supplies one)
+    const files = {};               // name -> the decoded sound files for it (when the team supplies them)
     const lastPlayed = {};          // name -> when it last played (to skip pile-ups)
     let played = 0;                 // how many sounds have started (used by the tests)
 
@@ -101,8 +101,7 @@ const GameAudio = (function () {
         },
         // the ball
         shoot:  () => noise('bandpass', 500, 1500, 0.16, 0.25, 0.05),                          // whoosh off the hands
-        swish:  () => noise('highpass', 2500, 5000, 0.28, 0.4, 0.02),                          // net snap
-        score:  () => { noise('highpass', 2000, 4000, 0.22, 0.3, 0.02); tone('sine', 180, 120, 0.12, 0.2); },
+        swish:  () => noise('highpass', 2500, 5000, 0.28, 0.4, 0.02),                          // the net, on every make
         rim:    () => { tone('square', 620, 600, 0.18, 0.12); tone('triangle', 930, 900, 0.22, 0.12); },    // clank
         board:  () => { tone('sine', 120, 70, 0.16, 0.5); noise('lowpass', 400, 200, 0.08, 0.2); },        // thud
         floor:  () => tone('sine', 160, 60, 0.13, 0.5),                                        // bounce
@@ -141,14 +140,16 @@ const GameAudio = (function () {
 
     // ---------- Real files from the team ----------
     // sounds/list.js names the files. Each replaces the sound with the same
-    // name (swish.mp3 replaces 'swish').
+    // name (swish.wav replaces 'swish'). Variations end in -2, -3 ...
+    // (swish-2.wav): the game picks one of them at random each time, so
+    // the same sound twice in a row does not sound copied.
     function loadFiles() {
         for (const fileName of (window.SOUND_FILES || [])) {
-            const name = fileName.replace(/\.[^.]+$/, '');
+            const name = fileName.replace(/\.[^.]+$/, '').replace(/-\d+$/, '');     // swish-2.wav -> 'swish'
             fetch('sounds/' + fileName)
                 .then((response) => response.arrayBuffer())
                 .then((bytes) => context.decodeAudioData(bytes))
-                .then((sound) => { files[name] = sound; })
+                .then((sound) => { (files[name] = files[name] || []).push(sound); })
                 .catch(() => { /* a missing or broken file: keep the sound made in code */ });
         }
     }
@@ -165,7 +166,8 @@ const GameAudio = (function () {
         played++;
         if (files[name]) {
             const source = context.createBufferSource();
-            source.buffer = files[name];
+            const takes = files[name];
+            source.buffer = takes[Math.floor(Math.random() * takes.length)];     // one of its variations
             source.connect(master);
             source.start();
         } else {

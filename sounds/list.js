@@ -6,9 +6,13 @@
 //   2. Add its file name to the list below.
 // The sound names are listed in audio.js (SOUNDS) and in the README.
 // Use only free-to-use or self-recorded audio and add the credit to the README.
+// Real recordings, all free to use (credits in the README). A name ending in
+// -2, -3 ... is another take of the same sound: the game picks one at random.
 window.SOUND_FILES = [
-    // 'swish.mp3',
-    // 'rim.wav'
+    'swish.wav', 'swish-2.wav', 'swish-3.wav',      // the net, on every make
+    'rim.wav', 'rim-2.wav', 'rim-3.wav',            // the ball hits the rim
+    'board.wav', 'floor.wav', 'shoot.wav',
+    'cheer.wav', 'buzzer.wav', 'click.wav'
 ];
 
 // Background music: two tracks that loop. Put each file in this folder and

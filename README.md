@@ -143,7 +143,7 @@ The 9 graded requirements, where each one is in the code, and how to see it in t
 
 Units are meters, y is up, the rim is above x = 0, z = 0 and the shooter is on +z. Sizes shared by physics and drawing are in `Physics` (`RIM_HEIGHT`, `RIM_RADIUS`, `BOARD`, `POLE`, ...).
 
-**Sound (Bom):** every sound is made in code by `audio.js` (Web Audio, no files), so the game has placeholder sound for every event. To replace one with a real recording, put the file in `sounds/` named after the sound (for example `swish.mp3`) and add its file name to `sounds/list.js`. Sound names: `click` (menu buttons and pick cards), `shoot`, `swish`, `score`, `rim`, `board`, `floor`, `pole`, `buzzer`, `cheer`, `chime` (rises in pitch with the streak), `groan`, `gasp`, `airball`, `hiss`, `fire`, `stomp`, `tick`, `boo`, `reel`, `land`, `fanfare`. Use only free-to-use or self-recorded audio and list credits in this README. The Sound box under the game turns it off (the choice is saved).
+**Sound (Bom):** every sound is made in code by `audio.js` (Web Audio, no files), so the game has placeholder sound for every event. To replace one with a real recording, put the file in `sounds/` named after the sound (for example `swish.mp3`) and add its file name to `sounds/list.js`. Sound names: `click` (menu buttons and pick cards), `shoot`, `swish` (the net, on every make), `rim`, `board`, `floor`, `pole`, `buzzer`, `cheer`, `chime` (rises in pitch with the streak), `groan`, `gasp`, `airball`, `hiss`, `fire`, `stomp`, `tick`, `boo`, `reel`, `land`, `fanfare`. Use only free-to-use or self-recorded audio and list credits in this README. The Sound box under the game turns it off (the choice is saved).
 
 **Background music:** two looping tracks, one for the menus and one for matches (played quieter, under the sound effects, and lower still while paused); the game fades between them. Put the files in `sounds/` and name them in `MUSIC_FILES` in `sounds/list.js`. With no file there is no music. The Music box under the game turns it off (the choice is saved). Browsers only start music after the first click or key press.
 
@@ -151,6 +151,23 @@ Units are meters, y is up, the rim is above x = 0, z = 0 and the shooter is on +
 
 ## Credits
 - Menu music: "Hella Bumps" by The Cynic Project / pixelsphere.org, CC0, from OpenGameArt (https://opengameart.org/content/hella-bumps-menu-music). In `sounds/music-menu.mp3`.
+
+Sound effects (all in `sounds/`, trimmed and leveled for the game; a file ending in -2 or -3 is another take the game picks at random):
+
+| File | Recording | Author | License | Source |
+|---|---|---|---|---|
+| swish.wav | Basketball Swish | vhschool2019 | CC0 | https://freesound.org/people/vhschool2019/sounds/716930/ |
+| swish-2.wav | SPRTCourt, CU_Basketball, Swish Into Net | designerschoice (Nicholas Judy) | CC-BY 4.0 | https://freesound.org/people/designerschoice/sounds/847042/ |
+| swish-3.wav | Basket ball going into hoop and hitting the net | bigal13 | CC-BY 4.0 | https://freesound.org/people/bigal13/sounds/654482/ |
+| rim.wav, rim-2.wav, rim-3.wav | basketball.wav (a ball hitting a rim) | reedhos | CC0 | https://freesound.org/people/reedhos/sounds/244348/ |
+| board.wav | impactPlate_light_000 (Impact Sounds pack) | Kenney | CC0 | https://kenney.nl/assets/impact-sounds |
+| floor.wav | BasketballBounce.wav | Blankened | CC0 | https://freesound.org/people/Blankened/sounds/505628/ |
+| shoot.wav | whoosh_short_mid.wav | DJT4NN3R | CC0 | https://freesound.org/people/DJT4NN3R/sounds/449996/ |
+| cheer.wav | cheering and clapping crowd 2 | AlaskaRobotics | CC0 | https://freesound.org/people/AlaskaRobotics/sounds/221567/ |
+| buzzer.wav | Factory Warning Buzzer | qubodup | CC0 | https://freesound.org/people/qubodup/sounds/832414/ |
+| click.wav | click_002 (Interface Sounds pack) | Kenney | CC0 | https://kenney.nl/assets/interface-sounds |
+
+CC-BY 4.0: https://creativecommons.org/licenses/by/4.0/ (free to use with credit, as above). CC0: public domain, no credit required.
 
 ## Tests
 ```
