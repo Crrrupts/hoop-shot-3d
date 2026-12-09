@@ -1,10 +1,10 @@
-# Power-ups v2 (Justin's designs, 12/8) — not built yet
+# Power-ups v2 (Justin's designs, 12/8) — built 12/9, on main
 
-## Next update notes
-- Power-up pick timer during a game: 15 seconds per choice (currently 5 seconds max; felt too fast).
-- Each player needs their own clock end time (needed for Shot Clock).
-- Mythics are ON HOLD until fully ready to ship. Keep the current placeholder mythic (tutorial overtime) as is; Streak Scoring and Tax wait for the full mythic set.
-- Build on a separate branch; merge to main only after Justin plays it (main stays safe for the 12/10 grade).
+## Status
+- Built by Claude Code on the `powerups-v2` branch (7 chunks, following docs/powerups-v2-handoff.md), played by Justin, then merged into `main` on 12/9. All 80 boosts and sabotages and the 10 match modifiers are in the game (`powerups.js`, `modifiers.js`).
+- Power-up picks last 15 seconds (was 5). Each player has their own clock end (Shot Clock, Ref).
+- The modifier reveal lands between the two card rolls, at pick 1 15%, pick 2 50%, pick 3 20%, pick 4 15% (`Modifiers.SHOW_AT`).
+- Mythics are ON HOLD until fully ready to ship. The placeholder mythic (tutorial overtime) is unchanged; Streak Scoring and Tax wait for the full mythic set. Legend Night and Crunch Time use legendaries until then.
 
 Rules
 - Target size: 10 commons, 10 rares, 10 epics, 10 legendaries for boosts, and the same 40 for sabotages.
@@ -20,7 +20,7 @@ Rules
 ## Themes to build on
 - Weather: use it for both power-ups (e.g. Calm Weather, Bubble) and sabotages (e.g. Rainstorm, Crosswind, Thunderstorm, Hurricane).
 
-## Boosts — 40/40 DONE
+## Boosts — 40/40 (in the game)
 Common (10/10)
 - Bank shots +2 for next 3 shots
 - Green window +20% for 5 shots
@@ -69,7 +69,7 @@ Legendary (10/10)
 - Ref: when regulation ends, you get 10 extra seconds to shoot alone (opponent can't shoot). The overtime check happens after those 10 seconds, so if you get past the overtime threshold (more than 10 ahead) the game ends with no overtime. (Replaces the Time Freeze idea.)
 - Insurance: misses are worth +2 points (rest of game)
 
-## Sabotages — 40/40 DONE
+## Sabotages — 40/40 (in the game)
 Common (10/10)
 - Fast Meter (in game now): opponent's meter charges 30% faster for 3 shots
 - Shaky Hands (in game now): opponent's aim wobbles for 3 shots
@@ -116,9 +116,9 @@ Legendary (10/10)
 - Slow Motion: their game runs at half speed for 10 seconds
 - Reverse: all their controls invert for 20 seconds — mouse up is down, left is right, and the meter fills from the top down
 - Wipeout: removes all their active power-ups
-- Shot Clock: takes 15 seconds off their clock. NOTE: the game currently has one shared clock for both players; to build this, each player needs their own end time (they stop shooting 15 seconds before you do).
+- Shot Clock: takes 15 seconds off their clock (they stop shooting 15 seconds before you do).
 
-Mythic (Justin's) — ON HOLD, not in the next update
+Mythic (Justin's) — ON HOLD, not in the game yet
 - Positive-only #1 — Streak Scoring: each make is worth your current shots-in-a-row count (1st = 1, 2nd = 2 ... a 15 streak = 15 points per make), rest of game.
 - Positive-only #2: TBD
 - Negative-only #1: TBD
@@ -128,7 +128,7 @@ Mythic (Justin's) — ON HOLD, not in the next update
 ## Match modifiers (Justin's)
 Purpose: players choose power-ups based on the modifier chosen.
 Reveal: mid-game, with the highest chance of landing on the 2nd pick.
-The modifier reel already exists in the game (one roll per Quick Match / 2 Players, applies to both players, never in campaign); it only has a placeholder so far.
+One roll per Quick Match or Multiplayer game (online too), applies to both players, never in the campaign. All 10 are in the game.
 
 1. Permanent Power-ups: every power-up received becomes permanent for the rest of the game, including ones that already ran out. Applies to sabotages too.
 2. Bank Night: all bank shots are worth x2 points for the whole game.
