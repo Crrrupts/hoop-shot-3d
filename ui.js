@@ -362,6 +362,14 @@ document.addEventListener('keydown', (e) => {
     else choosePickCard(slot);
 });
 
+// A click for every button you press in the menus, the pause screen and the
+// panels (the pick cards click in markPick, so keys click too)
+document.addEventListener('click', (e) => {
+    const button = e.target.closest('button');
+    if (!button || button.disabled || button.classList.contains('pick-card')) return;
+    playSound('click', { back: button.classList.contains('back-btn') });
+});
+
 // ---------- Two-player pick screen ----------
 // pick = { buff, sabotage (Player 1's cards), p2: { buff, sabotage } }
 // (buff2 and sabotage2 too with the Double modifier.)
@@ -405,6 +413,7 @@ function pickCardEl(who, slot) {
 }
 // Show which card a player took. done: they have taken all their cards.
 function markPick(who, slot, done) {
+    if (slot !== 'skip' && slot !== 'lost') playSound('click');
     const el = pickCardEl(who, slot);
     if (el) el.classList.add('chosen');
     if (!done || !pick2Choose) return;

@@ -92,6 +92,13 @@ const GameAudio = (function () {
     // ---------- The sounds ----------
     // One recipe per name. detail is whatever the game passed along.
     const SOUNDS = {
+        // the menus: a crisp click when you press a button (d.back: a lower click for Back)
+        click:  (d) => {
+            const pitch = d && d.back ? 0.75 : 1;
+            tone('sine', 1900 * pitch, 700 * pitch, 0.05, 0.22);              // the bright "tick"
+            tone('triangle', 260 * pitch, 140 * pitch, 0.07, 0.25);           // a soft thump under it
+            noise('highpass', 4000, 3000, 0.025, 0.12);                        // a tiny snap at the start
+        },
         // the ball
         shoot:  () => noise('bandpass', 500, 1500, 0.16, 0.25, 0.05),                          // whoosh off the hands
         swish:  () => noise('highpass', 2500, 5000, 0.28, 0.4, 0.02),                          // net snap
