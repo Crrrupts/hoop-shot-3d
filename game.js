@@ -500,7 +500,8 @@ const Game = (function () {
     // The green zone that shows on the meter, for where a shooter is aiming:
     // the real zone (aimZone), wider the more the crowd leans your way, and
     // smaller while the opponent is On Fire from a full meter. A release in it goes in.
-    function greenZone(shooter, aimX, aimY) {
+    // real (optional): true = where the zone really is, ignoring Green Shift's move
+    function greenZone(shooter, aimX, aimY, real) {
         const zone = aimZone(shooter, aimX, aimY);
         if (!zone) return null;
         let lo = zone.lo, hi = zone.hi;
@@ -518,10 +519,20 @@ const Game = (function () {
             const middle = (lo + hi) / 2, half = (hi - lo) / 2 * scale;
             lo = middle - half; hi = middle + half;
         }
-        return { lo: Math.max(0, lo), hi: Math.min(100, hi) };
+        lo = Math.max(0, lo); hi = Math.min(100, hi);
+        // Green Shift: the window shows (and works) somewhere else on the meter each shot
+        if (!real && PU.has(shooter, 'shift') && shooter.greenShift) {
+            const move = Math.max(-lo, Math.min(100 - hi, shooter.greenShift));     // stay on the meter
+            lo += move; hi += move;
+        }
+        return { lo: lo, hi: hi };
+    }
+    // Green Shift: choose how far the window moves for the next shot
+    function rollGreenShift(shooter) {
+        shooter.greenShift = (Math.random() < 0.5 ? -1 : 1) * randomBetween(12, 22);
     }
     // How much the green window cards stretch a shooter's green zone (1 = normal)
-    const GREEN_BIGGER = ['green'], GREEN_SMALLER = ['squeeze'];
+    const GREEN_BIGGER = ['green', 'biggreen'], GREEN_SMALLER = ['squeeze'];
     function greenScale(shooter) {
         let scale = 1;
         for (const id of GREEN_BIGGER) scale += PU.power(shooter, id);
@@ -536,9 +547,13 @@ const Game = (function () {
         for (const t of TIERS) if (streak >= t.makes) tier = t;
         return tier;
     }
+    // Cold Streak and Permafrost: no streak tiers (no heat bonus, no On Fire)
+    const NO_HEAT = ['cold', 'permafrost'];
+    function cantHeat(shooter) { return NO_HEAT.some((id) => PU.has(shooter, id)); }
     // A shooter's tier counting the crowd: a full fan meter keeps them at
     // least On Fire (see pullFans)
     function heatTier(shooter) {
+        if (cantHeat(shooter)) return null;             // Cold Streak, Permafrost
         const tier = tierFor(shooter.streak);
         if (shooter.crowdFire && (!tier || tier.makes < TIERS[1].makes)) return TIERS[1];
         return tier;
@@ -562,13 +577,16 @@ const Game = (function () {
         if (info.bank) points += perks.bank || 0;                       // Bank Shots
         if (info.swish) points += PU.power(shooter, 'swish');           // Swish Bonus
         // x multipliers
-        if (PU.has(shooter, 'golden')) points *= 2;                     // Golden Ball
+        if (PU.has(shooter, 'momentum'))                                // Momentum: +1 for each make in a row before this one
+            points += PU.power(shooter, 'momentum') * Math.max(0, shooter.streak - 1);
+        if (PU.has(shooter, 'doublepts')) points *= 2;                  // Double Points
         if (state.moneyRack > 0) points *= 2;                           // Money Rack bonus round
-        if (spot && spot === shooter.moneySpot) points *= 2;            // the shooter's money spot
+        if ((spot && spot === shooter.moneySpot) || perks.asMoney) points *= 2;    // the money spot (or Spot Up)
         // the doubles multiply together (Inferno x Golden Ball x Money Rack x money
         // spot could reach 64), so a single basket is capped
         points = Math.min(points, SETTINGS.maxBasket);
         // - penalties last
+        if (PU.has(shooter, 'half')) points = Math.max(1, Math.floor(points / 2));          // Half Points
         if (PU.has(shooter, 'foot')) points = Math.max(1, points - PU.power(shooter, 'foot'));    // Foot on the Line
         return points;
     }
@@ -592,7 +610,7 @@ const Game = (function () {
         shooter.streak = value;
         shooter.bestStreak = Math.max(shooter.bestStreak, value);
         const after = tierFor(value);
-        if (after && after !== before) {
+        if (after && after !== before && !cantHeat(shooter)) {
             emit('tier', { shooter: shooter, tier: after });
             pullFans(shooter, SETTINGS.fans.tier);
             // the opponent catching fire ends a crowd-given On Fire
@@ -621,6 +639,14 @@ const Game = (function () {
     // The ball reached the floor without going in
     function ballMissed(ball) {
         ball.resolved = true;
+        // Rim Magnet: a shot that touched the rim rolls in instead
+        if (ball.touchedRim && PU.has(ball.owner, 'magnet')) {
+            ball.outcome = { make: true, info: { swish: false, bank: !!ball.touchedBoard, magnet: true } };
+            sound('score');
+            emit('through', { shooter: ball.owner, ball: ball, swish: false, bank: !!ball.touchedBoard, vel: ball.vel.slice() });
+            settle(ball.owner);
+            return;
+        }
         ball.outcome = { make: false };
         settle(ball.owner);
     }
@@ -641,7 +667,6 @@ const Game = (function () {
         shooter.combo++;
         shooter.bestCombo = Math.max(shooter.bestCombo, shooter.combo);
         const points = pointsFor(shooter, ball.points, info, ball.spot, ball);
-        PU.useOne(shooter, 'golden');
         PU.countDown(shooter, 'makes');             // "next N makes" effects lose one
         shooter.score += points;
         // the fan meter: a make pulls the crowd, more for a swish, a three, or a run
@@ -670,7 +695,9 @@ const Game = (function () {
             return;
         }
         const lostTier = heatTier(shooter);
-        shooter.streak = 0;
+        // Iron Streak: a miss only drops a streak down to 2
+        const floor = PU.power(shooter, 'iron');
+        shooter.streak = floor && shooter.streak >= floor ? floor : 0;
         shooter.crowdFire = false;                  // a miss ends a crowd-given On Fire
         const airball = !ball.touchedRim && !ball.touchedBoard;
         pullFans(opponentOf(shooter), airball ? SETTINGS.fans.airball : SETTINGS.fans.miss);
@@ -751,9 +778,9 @@ const Game = (function () {
     }
 
     // What a shot carries from the moment it is thrown, for scoring later
-    // (the "next N shots" cards are used up by then): Bank Shots' bonus
+    // (the "next N shots" cards are used up by then): Bank Shots, Spot Up
     function shotPerks(shooter) {
-        return { bank: PU.power(shooter, 'bank') };
+        return { bank: PU.power(shooter, 'bank'), asMoney: PU.has(shooter, 'spotup') };
     }
 
     // Throw from the shooter's current spot. A new ball is ready right away,
@@ -765,10 +792,6 @@ const Game = (function () {
         const points = SPOTS[shooter.spot - 1].points;
         const perks = shotPerks(shooter);
         const ball = launchBall(shooter, pos, vel, points, false, perks);
-        // Double Ball: a second ball follows the same path a moment later
-        if (PU.has(shooter, 'doubleball')) {
-            shooter.pending.push({ delay: 0.18, pos: pos, vel: vel, points: points, perks: perks });
-        }
         ball.spot = shooter.spot;
         shooter.attempts++;
         shooter.spotStats[shooter.spot - 1].attempts++;
@@ -787,6 +810,7 @@ const Game = (function () {
         shooter.cooldown = SETTINGS.shotCooldown;
         // effects that last "for the next N shots" lose one shot
         PU.countDown(shooter, 'shots');
+        if (PU.has(shooter, 'shift')) rollGreenShift(shooter);     // Green Shift moves the window again
         if (shooter === player) {
             const hs = Math.hypot(vel[0], vel[2]) || 1;
             state.shotDir = [vel[0] / hs, 0, vel[2] / hs];
@@ -824,7 +848,13 @@ const Game = (function () {
             // use the same rounded aim the zone was worked out for
             aimX = Math.round(aimX * 50) / 50;
             aimY = Math.round(aimY * 50) / 50;
-            power = surePower(shooter, power, aimX, aimY, zone);
+            // Green Shift: a release in the moved window counts as the same place in the real one
+            let realZone = zone;
+            if (PU.has(shooter, 'shift')) {
+                realZone = greenZone(shooter, aimX, aimY, true);
+                power = realZone.lo + (power - zone.lo) / Math.max(0.01, zone.hi - zone.lo) * (realZone.hi - realZone.lo);
+            }
+            power = surePower(shooter, power, aimX, aimY, realZone);
         }
         throwBall(shooter, power, aimX, aimY, 0);
     }
@@ -1010,7 +1040,7 @@ const Game = (function () {
         }
         target.received.push({ card: card, scale: scale });        // (the Permanent Power-ups modifier)
         if (card.kind === 'instant') instantCard(card, user, target, scale);
-        else PU.addEffect(target, card, scale, state.permanentCards);
+        else { PU.addEffect(target, card, scale, state.permanentCards); landCard(card, target); }
         if (scale !== 1) hud('showToast', card.name + (scale > 1 ? ' DOUBLED!' : ' cut in half by Jinx'), scale > 1 ? 'buff' : 'sabotage');
         showScores();
         showClock();
@@ -1041,10 +1071,14 @@ const Game = (function () {
 
     // Cards that happen once, right away. scale is 2 after Double, 0.5 after Jinx.
     function instantCard(card, user, target, scale) {
-        if (card.id === 'hothand') {
-            if (target.streak < 3) setStreak(target, 3);
-        } else if (card.id === 'extinguish') {
-            target.streak = 0;
+        if (card.id === 'inferno') {
+            if (target.streak < TIERS[1].makes) setStreak(target, TIERS[1].makes);     // straight to On Fire
+        } else if (card.id === 'crowdyours') {
+            // halfway past the middle on your side (0.5 of the way); never pulls it back
+            const want = Math.min(1, card.power * scale);
+            if (lean(target) < want) pullFans(target, want - lean(target));
+        } else if (card.id === 'crowdturn') {
+            if (lean(target) > 0) pullFans(user, lean(target));     // back to the middle
         } else if (card.id === 'wipeout') {
             PU.removeBuffs(target);             // all their active power-ups are gone
         } else if (card.id === 'crowdpop') {
@@ -1057,6 +1091,17 @@ const Game = (function () {
             else hud('showToast', 'No money spot this game', 'buff');
         } else if (card.id === 'offspot') {
             moveToSpot(target, farthestSpot(target.moneySpot || target.spot));
+        }
+    }
+
+    // Lasting cards that also do something the moment they land
+    function landCard(card, target) {
+        if (card.id === 'cold') {
+            // Cold Streak: they cool off right away (this also covers the old Extinguisher)
+            target.streak = 0;
+            target.crowdFire = false;
+        } else if (card.id === 'shift') {
+            rollGreenShift(target);
         }
     }
 

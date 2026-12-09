@@ -101,6 +101,25 @@
         setSweetZone(zone, which);
     }
 
+    // Slow Green power-up: input.js asks this while a shot charges. It gives the
+    // green zone and how much slower the meter moves inside it, or null.
+    // The zone is worked out again at most 20 times a second, like above.
+    const slowCache = [{ key: '', at: 0, zone: null }, { key: '', at: 0, zone: null }];
+    window.meterSlow = function (which) {
+        if (typeof Game === 'undefined' || Game.state.mode !== 'playing') return null;
+        const shooter = which === 0 ? Game.player : Game.rival;
+        if (!shooter || !PowerUps.has(shooter, 'slowgreen')) return null;
+        const aim = which === 0 ? [aimX, aimY] : [aim2X, aim2Y];
+        const key = aim[0].toFixed(2) + ',' + aim[1].toFixed(2), c = slowCache[which], now = performance.now();
+        if ((key !== c.key && now - c.at >= 50) || now - c.at >= 250) {
+            c.key = key; c.at = now;
+            c.zone = Game.greenZone(shooter, aim[0], aim[1]);
+        }
+        if (!c.zone) return null;
+        const factor = Math.max(0.25, 1 - PowerUps.power(shooter, 'slowgreen'));
+        return { lo: c.zone.lo, hi: c.zone.hi, factor: factor };
+    };
+
     const ZONE_BUDGET_MS = 3;
 
     // ---------- Frame stats (add ?stats to the page address) ----------

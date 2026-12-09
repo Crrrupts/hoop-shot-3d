@@ -5,10 +5,37 @@ let power = 0;
 // Power comes from how long the key has been held, measured with the
 // browser's clock, not counted up frame by frame. So holding for the same
 // time always gives the same power, even if the game drops frames.
-let chargeStart = 0;            // when Space went down (milliseconds)
-let chargeRate = 0;             // percent per second for this charge
 function chargedPower(start, rate, now) {
     return Math.max(0, Math.min(100, (now - start) / 1000 * rate));
+}
+// Slow Green power-up: inside the green zone the meter moves slower.
+// window.meterSlow(which) (main.js) gives { lo, hi, factor } or null. While it
+// is on, the power is added up a few milliseconds at a time instead.
+function slowStep(p, ms, rate, slow) {
+    for (let t = 0; t < ms; t += 4) {
+        const step = Math.min(4, ms - t) / 1000 * rate;
+        p += slow && p >= slow.lo && p <= slow.hi ? step * slow.factor : step;
+    }
+    return Math.min(100, p);
+}
+function meterSlowFor(which) {
+    return typeof window.meterSlow === 'function' ? window.meterSlow(which) : null;
+}
+// One player's charge, moved on to time `now` (ms). c = { power, start, rate, at, stepped }
+function advanceCharge(c, which, now) {
+    const slow = meterSlowFor(which);
+    if (c.stepped) c.power = slowStep(c.power, now - c.at, c.rate, slow);
+    else {
+        c.power = chargedPower(c.start, c.rate, now);
+        if (slow) c.stepped = true;             // from here on, add it up step by step
+    }
+    c.at = now;
+    return c.power;
+}
+const charge1 = { power: 0, start: 0, rate: 0, at: 0, stepped: false };
+const charge2 = { power: 0, start: 0, rate: 0, at: 0, stepped: false };
+function beginCharge(c, start, rate) {
+    c.power = 0; c.start = start; c.at = start; c.rate = rate; c.stepped = false;
 }
 let lastTime = 0;
 
@@ -54,9 +81,8 @@ document.addEventListener('keydown', (e) => {
         const playing = typeof Game === 'undefined' || Game.state.mode === 'playing';
         if (!e.repeat && playing) {
             charging = true;
-            chargeStart = e.timeStamp;
             // game.js sets chargeSpeedScale for the Steady Hands and Fast Meter power-ups
-            chargeRate = getDifficultySettings().chargeSpeed * (window.chargeSpeedScale || 1);
+            beginCharge(charge1, e.timeStamp, getDifficultySettings().chargeSpeed * (window.chargeSpeedScale || 1));
         }
     }
 
@@ -77,7 +103,7 @@ document.addEventListener('keyup', (e) => {
     if (e.code === 'Space') {
         if (!charging) return;          // Space was not charging a shot
         charging = false;
-        power = chargedPower(chargeStart, chargeRate, e.timeStamp);     // exactly how long it was held
+        power = advanceCharge(charge1, 0, e.timeStamp);     // exactly how long it was held
         // Hand the shot to the game code (game.js)
         if (typeof window.onShoot === 'function') window.onShoot(power, aimX, aimY);
         power = 0;
@@ -273,7 +299,7 @@ function inputLoop(time) {
     }
 
     if (charging) {
-        power = chargedPower(chargeStart, chargeRate, performance.now());
+        power = advanceCharge(charge1, 0, performance.now());
         updatePowerMeter(power);
     }
     requestAnimationFrame(inputLoop);
@@ -284,8 +310,6 @@ requestAnimationFrame(inputLoop);
 // Arrow keys: move the crosshair | hold Enter: power, release to shoot
 let charging2 = false;
 let power2 = 0;
-let chargeStart2 = 0;           // Player 2's charge, timed the same way as Player 1's
-let chargeRate2 = 0;
 let aim2X = 0;                  // -1..1 like aimX / aimY (set by main.js from Player 2's crosshair)
 let aim2Y = 0;
 const AIM2_SPEED = 260;         // how fast the arrow keys move Player 2's crosshair (pixels per second)
@@ -302,8 +326,7 @@ document.addEventListener('keydown', (e) => {
     if (e.code in held2) held2[e.code] = true;
     if (e.code === 'Enter' && !e.repeat) {
         charging2 = true;
-        chargeStart2 = e.timeStamp;
-        chargeRate2 = getDifficultySettings().chargeSpeed * (window.chargeSpeedScale2 || 1);
+        beginCharge(charge2, e.timeStamp, getDifficultySettings().chargeSpeed * (window.chargeSpeedScale2 || 1));
     }
 });
 
@@ -312,7 +335,7 @@ document.addEventListener('keyup', (e) => {
     if (e.code === 'Enter') {
         if (!charging2) return;
         charging2 = false;
-        power2 = chargedPower(chargeStart2, chargeRate2, e.timeStamp);
+        power2 = advanceCharge(charge2, 1, e.timeStamp);
         if (typeof window.onShoot2 === 'function') window.onShoot2(power2, aim2X, aim2Y);
         power2 = 0;
         updatePowerMeter2(power2);
@@ -330,7 +353,7 @@ function inputLoop2(time) {
         crosshairs[1].y += ((held2.ArrowDown ? 1 : 0) - (held2.ArrowUp ? 1 : 0)) * AIM2_SPEED * dt;
         keepCrosshairInView(1);
         if (charging2) {
-            power2 = chargedPower(chargeStart2, chargeRate2, performance.now());
+            power2 = advanceCharge(charge2, 1, performance.now());
             updatePowerMeter2(power2);
         }
     }
