@@ -154,6 +154,12 @@ const GameAudio = (function () {
         }
     }
 
+    // A real file plays at its own pitch, except these: the streak chime goes
+    // up one note for each make in a row (up to 8), like the made-in-code one.
+    const FILE_PITCH = {
+        chime: (d) => Math.pow(2, (Math.min((d && d.streak) || 1, 9) - 1) / 12)
+    };
+
     // ---------- What the game calls ----------
     function playSound(name, detail) {
         if (muted || !SOUNDS[name] && !files[name]) return;
@@ -168,6 +174,7 @@ const GameAudio = (function () {
             const source = context.createBufferSource();
             const takes = files[name];
             source.buffer = takes[Math.floor(Math.random() * takes.length)];     // one of its variations
+            if (FILE_PITCH[name]) source.playbackRate.value = FILE_PITCH[name](detail);
             source.connect(master);
             source.start();
         } else {

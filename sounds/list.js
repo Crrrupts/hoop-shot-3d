@@ -11,8 +11,13 @@
 window.SOUND_FILES = [
     'swish.wav', 'swish-2.wav', 'swish-3.wav',      // the net, on every make
     'rim.wav', 'rim-2.wav', 'rim-3.wav',            // the ball hits the rim
-    'board.wav', 'floor.wav', 'shoot.wav',
-    'cheer.wav', 'buzzer.wav', 'click.wav'
+    'board.wav', 'floor.wav', 'pole.wav', 'shoot.wav',
+    'cheer.wav', 'boo.wav', 'boo-2.wav', 'gasp.wav', 'groan.wav',
+    'airball.wav', 'airball-2.wav', 'stomp.wav', 'stomp-2.wav',
+    'fire.wav', 'hiss.wav', 'chime.wav',            // chime: the game raises its pitch as the streak grows
+    'tick.wav', 'buzzer.wav',
+    'reel.wav', 'land.wav', 'fanfare.wav',          // the power-up pick
+    'click.wav'
 ];
 
 // Background music: two tracks that loop. Put each file in this folder and

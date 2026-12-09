@@ -132,7 +132,7 @@ The 9 graded requirements, where each one is in the code, and how to see it in t
 | replay.js | Justin | Instant replays: records ball flights, picks the big shots, the replay camera |
 | menus.js | Bom | Menu screens, result and chest opening, tutorial steps, sandbox panel |
 | shooter.js | Isaiah | The 3D player's pose (joint angles for the shooting motion, driven by the power bar), skin tones and hair styles |
-| audio.js, sounds/ | Bom | Every sound, made in code; real files in `sounds/` replace them |
+| audio.js, sounds/ | Bom | Every sound: real recordings in `sounds/`, with a made-in-code stand-in for each |
 | camera.js | Justin | Shooter, Ball Follow and Orbit views (eye/at/up for lookAt), one camera rig per player, plus the fixed rival camera |
 | main.js | Justin | Frame loop; calls `window.renderScene(scene)` every frame |
 | layout.js | Bom | Scales the whole game (canvas, HUD, menus) to fit the window; the Fullscreen button |
@@ -143,7 +143,7 @@ The 9 graded requirements, where each one is in the code, and how to see it in t
 
 Units are meters, y is up, the rim is above x = 0, z = 0 and the shooter is on +z. Sizes shared by physics and drawing are in `Physics` (`RIM_HEIGHT`, `RIM_RADIUS`, `BOARD`, `POLE`, ...).
 
-**Sound (Bom):** every sound is made in code by `audio.js` (Web Audio, no files), so the game has placeholder sound for every event. To replace one with a real recording, put the file in `sounds/` named after the sound (for example `swish.mp3`) and add its file name to `sounds/list.js`. Sound names: `click` (menu buttons and pick cards), `shoot`, `swish` (the net, on every make), `rim`, `board`, `floor`, `pole`, `buzzer`, `cheer`, `chime` (rises in pitch with the streak), `groan`, `gasp`, `airball`, `hiss`, `fire`, `stomp`, `tick`, `boo`, `reel`, `land`, `fanfare`. Use only free-to-use or self-recorded audio and list credits in this README. The Sound box under the game turns it off (the choice is saved).
+**Sound (Bom):** every sound is a real recording in `sounds/` (credits below). `audio.js` also makes a stand-in for each one in code (Web Audio), used if a file is missing. To swap one for another recording, put the file in `sounds/` named after the sound (for example `swish.mp3`) and add its file name to `sounds/list.js`. Sound names: `click` (menu buttons and pick cards), `shoot`, `swish` (the net, on every make), `rim`, `board`, `floor`, `pole`, `buzzer`, `cheer`, `chime` (rises in pitch with the streak), `groan`, `gasp`, `airball`, `hiss`, `fire`, `stomp`, `tick`, `boo`, `reel`, `land`, `fanfare`. Use only free-to-use or self-recorded audio and list credits in this README. The Sound box under the game turns it off (the choice is saved).
 
 **Background music:** two looping tracks, one for the menus and one for matches (played quieter, under the sound effects, and lower still while paused); the game fades between them. Put the files in `sounds/` and name them in `MUSIC_FILES` in `sounds/list.js`. With no file there is no music. The Music box under the game turns it off (the choice is saved). Browsers only start music after the first click or key press.
 
@@ -166,6 +166,20 @@ Sound effects (all in `sounds/`, trimmed and leveled for the game; a file ending
 | cheer.wav | cheering and clapping crowd 2 | AlaskaRobotics | CC0 | https://freesound.org/people/AlaskaRobotics/sounds/221567/ |
 | buzzer.wav | Factory Warning Buzzer | qubodup | CC0 | https://freesound.org/people/qubodup/sounds/832414/ |
 | click.wav | click_002 (Interface Sounds pack) | Kenney | CC0 | https://kenney.nl/assets/interface-sounds |
+| pole.wav | hit - metallic - basketball hoop pipe 01.wav | Anthousai | CC0 | https://freesound.org/people/Anthousai/sounds/406490/ |
+| boo.wav | crowd booing | HowardV | CC0 | https://freesound.org/people/HowardV/sounds/264378/ |
+| boo-2.wav | Crowd Boo.wav | Freesound user (account deleted) | CC0 | https://freesound.org/s/324893/ |
+| gasp.wav | small crowd gasp shock surprise | HowardV | CC0 | https://freesound.org/people/HowardV/sounds/264376/ |
+| groan.wav | awww 01.wav | tim.kahn | CC-BY 4.0 | https://freesound.org/people/tim.kahn/sounds/336998/ |
+| airball.wav, airball-2.wav | R08-25-Men with Various Reactions.wav | craigsmith | CC0 | https://freesound.org/people/craigsmith/sounds/480794/ |
+| stomp.wav, stomp-2.wav | Rhythmic_Jumps_ses2.wav | freesound | CC0 | https://freesound.org/people/freesound/sounds/25316/ |
+| fire.wav | Magic Fire Spell Movement | TheLittleCrow | CC0 | https://freesound.org/people/TheLittleCrow/sounds/761330/ |
+| hiss.wav | Flamethrower | 1bob | CC0 | https://freesound.org/people/1bob/sounds/831929/ |
+| chime.wav | Level Up | qubodup | CC0 | https://freesound.org/people/qubodup/sounds/442943/ |
+| fanfare.wav | fasching fanfare - Karnevals Tusch [Tataa] (short) | Audeption | CC0 | https://freesound.org/people/Audeption/sounds/418525/ |
+| tick.wav | CLOCK TICK Far-T002 | JJTaynos | CC0 | https://freesound.org/people/JJTaynos/sounds/733929/ |
+| reel.wav | slot machine reels sound.m4a | aghirlandaio | CC0 | https://freesound.org/people/aghirlandaio/sounds/415074/ |
+| land.wav | confirmation_001 (Interface Sounds pack) | Kenney | CC0 | https://kenney.nl/assets/interface-sounds |
 
 CC-BY 4.0: https://creativecommons.org/licenses/by/4.0/ (free to use with credit, as above). CC0: public domain, no credit required.
 
