@@ -32,7 +32,9 @@ const Menus = (function () {
     $('btn-daily').addEventListener('click', () => show('daily'));
     $('btn-code').addEventListener('click', () => { show('code'); $('code-info').textContent = ''; $('code-input').focus(); });
     $('btn-sandbox').addEventListener('click', startSandbox);
-    for (const b of document.querySelectorAll('.back-btn')) b.addEventListener('click', () => show('main'));
+    $('btn-minigames').addEventListener('click', () => show('minigames'));
+    // Back goes to the main menu, or to the screen in data-back (the code screen goes back to Daily Challenge)
+    for (const b of document.querySelectorAll('.back-btn')) b.addEventListener('click', () => show(b.dataset.back || 'main'));
     $('btn-menu').addEventListener('click', () => {
         const mode = Game.state.options.mode;
         show(mode === 'campaign' ? 'campaign' : mode === 'daily' ? 'daily' : 'main');
