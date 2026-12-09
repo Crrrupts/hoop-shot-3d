@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Hoop Shot 3D</title>
+    <meta name="claude:search" content="Hoop Shot 3D is a browser basketball shooting game drawn in WebGL. You aim with the mouse, hold Space to charge a power meter and let go to shoot, in a timed race against a rival, a two-player versus, a campaign, daily challenges, or HORSE on a full court with trick shots, a shot clock and a CPU or a friend at the same keyboard. It looks like a small 3D arcade basketball game with sabotage power-up cards.">
     <link rel="stylesheet" href="style.css">
 </head>
 
@@ -42,6 +43,19 @@
                 <div id="fan-bar"><div id="fan-fill"></div><div id="fan-marker"></div></div>
                 <span id="fan-right">RIVAL</span>
             </div>
+        </div>
+
+        <!-- HORSE (horse.js): letters for both players, the call, and the key hints -->
+        <div id="horse-hud">
+            <div id="horse-letters">
+                <span id="horse-side-0"><span id="horse-name-0"></span> <span id="horse-letters-0"></span></span>
+                <span id="horse-side-1"><span id="horse-name-1"></span> <span id="horse-letters-1"></span></span>
+            </div>
+            <div id="mirror-frame" class="hidden"></div>
+            <div id="horse-clock"></div>
+            <div id="horse-call"></div>
+            <div id="horse-distance"></div>
+            <div id="horse-hint">B bank &nbsp; F floor (hold) &nbsp; G swish &nbsp; X wall &nbsp;|&nbsp; 1 blind &nbsp; 2 moving &nbsp; 3 fog &nbsp; 4 run &nbsp; 5 mirror &nbsp; 6 inverted &nbsp;|&nbsp; WASD move &nbsp; Tab view</div>
         </div>
 
         <!-- Pause menu button (Esc or P also opens it) -->
@@ -162,6 +176,7 @@
             <button id="btn-daily">Daily Challenge</button>
             <button id="btn-code">Enter a challenge code</button>
             <button id="btn-versus">2 Players</button>
+            <button id="btn-horse">HORSE</button>
             <button id="btn-sandbox">Sandbox</button>
             <button id="btn-cards">Cards</button>
             <button id="btn-player">Player</button>
@@ -194,6 +209,27 @@
             </table>
             <label>Court <select id="versus-court"></select></label>
             <button id="versus-play" class="big">Play</button>
+            <button class="back-btn">Back</button>
+        </div>
+
+        <div class="screen" id="screen-horse">
+            <h2>HORSE</h2>
+            <p>Call a shot, make it, and the other player has to match it from the same place: same type, same conditions. Miss the copy and you take a letter. H-O-R-S-E loses.</p>
+            <label>Opponent <select id="horse-opponent">
+                <option value="cpu">CPU (the Difficulty slider sets it)</option>
+                <option value="human">2 players, taking turns</option>
+            </select></label>
+            <label>Court <select id="horse-court"></select></label>
+            <table id="horse-keys">
+                <tr><td>Walk</td><td>W A S D (keep walking while you charge for a shot on the run)</td></tr>
+                <tr><td>Aim</td><td>Mouse &middot; drag to turn the overview, wheel to zoom</td></tr>
+                <tr><td>Shoot</td><td>Hold Space, let go &middot; 45 s on the clock</td></tr>
+                <tr><td>View</td><td>Tab overview on / off</td></tr>
+                <tr><td>Call a shot type</td><td>B bank &middot; F floor bounce (hold F as you let go) &middot; G swish &middot; X off the wall (same key again clears)</td></tr>
+                <tr><td>Add a condition (two at most)</td><td>1 blind meter &middot; 2 moving hoop &middot; 3 fog &middot; 4 on the run &middot; 5 mirror &middot; 6 inverted</td></tr>
+            </table>
+            <p class="small">Pick the type before you shoot or it counts as any shot. The ball has to go in the called way: a bank that swishes is a miss.</p>
+            <button id="horse-play" class="big">Play</button>
             <button class="back-btn">Back</button>
         </div>
 
@@ -447,6 +483,8 @@
     <script src="leaderboards.js"></script>
     <script src="challenges.js"></script>
     <script src="modifiers.js"></script>
+    <script src="arena.js"></script>
+    <script src="horse.js"></script>
     <script src="game.js"></script>
     <script src="shooter.js"></script>
     <script src="sounds/list.js"></script>

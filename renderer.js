@@ -49,6 +49,9 @@
 
     // ---------- Meshes ----------
     // Copy a mesh from geometry.js into WebGL buffers
+    function freeMesh(mesh) {
+        for (const k of ['position', 'normal', 'texcoord', 'index']) if (mesh[k]) gl.deleteBuffer(mesh[k]);
+    }
     function makeMesh(data) {
         function buffer(target, typedArray) {
             const b = gl.createBuffer();
@@ -68,8 +71,11 @@
     // Each court is a floor tile 15 m wide, centered on its hoop. Your court is
     // at x = 0 and the rival's is one tile to the right. The arena box holds both.
     const COURT = { width: Game.SETTINGS.courtGap, z0: -5, z1: 17 };
-    const ARENA = { x0: -COURT.width / 2, x1: COURT.width * 1.5, z0: COURT.z0, z1: COURT.z1, height: 10 };
-    const CENTER = [(ARENA.x0 + ARENA.x1) / 2, 0, (ARENA.z0 + ARENA.z1) / 2];     // middle of the floor
+    // The arena box and the floor tile follow the layout (arena.js): the two race
+    // tiles, or the HORSE full court out to its walls. See useLayout().
+    let ARENA = { x0: -COURT.width / 2, x1: COURT.width * 1.5, z0: COURT.z0, z1: COURT.z1, height: 10 };
+    let CENTER = [(ARENA.x0 + ARENA.x1) / 2, 0, (ARENA.z0 + ARENA.z1) / 2];     // middle of the floor
+    let FLOOR = { x0: -COURT.width / 2, z0: COURT.z0, x1: COURT.width / 2, z1: COURT.z1 };   // one floor tile
     const SKY = { size: 100, height: 60 };      // the outdoor sky box
 
     const meshes = {
@@ -162,6 +168,7 @@
     // switching back is instant. While the menu is showing, the courts not yet
     // painted are painted in the background, one at a time (see paintAhead).
     const courtImages = {};                     // court id -> { court, backboard, wall, sky, fans }
+    const fullCourtImages = {};                 // court id -> the full-court floor (HORSE)
     const fanImages = {};                       // 'people' or 'glow' -> one texture per shirt color
     function imagesFor(court) {
         if (!courtImages[court.id]) {
@@ -174,6 +181,14 @@
             };
         }
         return courtImages[court.id];
+    }
+    function fullCourtImageFor(court) {
+        if (!fullCourtImages[court.id]) {
+            const F = Arena.FULL, b = Arena.current().bounds;
+            const lines = { x0: F.x0, x1: F.x1, near: F.z0, far: F.z1, farRim: F.farHoopZ, half: F.halfCourtZ };
+            fullCourtImages[court.id] = makeTexture(Textures.court(b.x1 - b.x0, b.z0, b.z1, court.look.floor, lines), false);
+        }
+        return fullCourtImages[court.id];
     }
     function fanTexturesFor(kind) {
         if (!fanImages[kind]) {
@@ -216,20 +231,49 @@
         MATERIALS.skyTop = { color: look.outdoor ? cssColor(look.sky.top) : [0, 0, 0], unlit: true };
         MATERIALS.ground = { color: look.ground || [0.2, 0.2, 0.2] };
 
-        lighting = { ambient: look.ambient, lights: look.lights };
         resetWeather(look.weather);
+        MATERIALS.bleachers = { color: look.pole.map((c) => c * 0.8 + 0.05) };
+        useLayout();
+    }
+    let fanMaterials = [];
+
+    // The layout (arena.js) changed, or a court was loaded: size the arena box
+    // and the floor tile, pick the floor image, place the lights and the crowd.
+    function useLayout() {
+        const court = Game.state.court, layout = Arena.current();
+        if (!look) return;
+        const full = layout.name === 'full';
+        if (full) {
+            const b = layout.bounds;
+            ARENA = { x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, height: Arena.FULL.wallHeight };
+            FLOOR = { x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1 };
+            textures.court = fullCourtImageFor(court);
+        } else {
+            ARENA = { x0: -COURT.width / 2, x1: COURT.width * 1.5, z0: COURT.z0, z1: COURT.z1, height: 10 };
+            FLOOR = { x0: -COURT.width / 2, z0: COURT.z0, x1: COURT.width / 2, z1: COURT.z1 };
+            textures.court = imagesFor(court).court;
+        }
+        CENTER = [(ARENA.x0 + ARENA.x1) / 2, 0, (ARENA.z0 + ARENA.z1) / 2];
+        MATERIALS.court = Object.assign({}, MATERIALS.court, { texture: textures.court });
+        if (meshes.floor) freeMesh(meshes.floor);
+        meshes.floor = makeMesh(Geometry.plane(FLOOR.x0, FLOOR.z0, FLOOR.x1, FLOOR.z1, 24));
+        // Indoor lights hang over the two race courts (x = 0 and 15): over the full
+        // court they move to the near half, the far half and the middle.
+        const lights = full && !look.outdoor && look.lights.length === 3
+            ? look.lights.map((l, i) => Object.assign({}, l, { position: i === 0 ? [0, l.position[1], 5] : i === 1 ? [0, l.position[1], 20] : [0, l.position[1], 12.4] }))
+            : look.lights;
+        lighting = { ambient: look.ambient, lights: lights };
 
         // Crowd: place the fans and paint one cut-out image per shirt color
-        Crowd.build(look, ARENA.x0, ARENA.x1, [Game.player.hoop.base[0], Game.rival.hoop.base[0]]);
+        Crowd.build(look, layout);
         fanMaterials = fanTexturesFor(Crowd.isGlow() ? 'glow' : 'people').map((texture) => ({
             color: [0.8, 0.8, 0.8],         // a little dimmer than the court so the crowd stays in the background
             texture: texture,
             unlit: Crowd.isGlow()           // Neon Arcade fans glow instead of being lit
         }));
-        MATERIALS.bleachers = { color: look.pole.map((c) => c * 0.8 + 0.05) };
         buildCrowdBatches();
     }
-    let fanMaterials = [];
+    window.onLayoutChange = useLayout;
 
     // ---------- Lights ----------
     // Up to 3 lights. cone = [inner, outer] angle in degrees for a spotlight,
@@ -417,8 +461,9 @@
 
         pushMatrix();
         // ROOT: where the hoop stands. The Moving Hoop power-up slides this,
-        // and everything below follows.
+        // and everything below follows. The far hoop of the full court faces back (-z).
         transform(translate(origin[0], origin[1], origin[2]));
+        if (hoop.facing === -1) transform(rotateY(180));
 
         // POLE (origin at the pole's base)
         transform(translate(0, 0, poleCenterZ));
@@ -525,8 +570,8 @@
         }
 
         pushMatrix();
-        // ROOT: stand on the spot, turned to face the hoop
-        transform(translate(spot[0], 0, spot[2]));
+        // ROOT: stand on the spot (on a step of the stands in HORSE), turned to face the hoop
+        transform(translate(spot[0], Game.groundHeight(shooter), spot[2]));
         transform(rotateY(deg(Shooter.facing(shooter))));
         // HIPS: they drop as the knees bend
         transform(translate(0, pose.hipY, 0));
@@ -603,7 +648,7 @@
     function drawShooterShadow(shooter) {
         const spot = Game.spotPosition(shooter.spot, shooter);
         pushMatrix();
-        transform(translate(spot[0], 0.011, spot[2]));
+        transform(translate(spot[0], Game.groundHeight(shooter) + 0.011, spot[2]));
         transform(scalem(0.42, 1, 0.42));
         setMaterial({ color: [0, 0, 0], unlit: true, alpha: 0.55, texture: softTextures.disc, soft: true });
         drawMesh(meshes.disc);
@@ -652,6 +697,7 @@
     // Circles on the floor at the 5 shooting spots of one shooter; the one
     // they are standing on is brighter (yellow for you, red for the rival)
     function drawSpots(shooter, color) {
+        if (shooter.pos) return;                        // HORSE: no fixed spots, see drawMarker
         for (let i = 1; i <= Game.SPOTS.length; i++) {
             const p = Game.spotPosition(i, shooter);
             const current = i === shooter.spot;
@@ -676,6 +722,22 @@
             drawMesh(meshes.disc);
             popMatrix();
         }
+    }
+
+    // HORSE: the ring on the floor where the setter stood; green once the copier is inside it
+    function drawMarker() {
+        if (typeof Horse === 'undefined' || !Game.state.horse) return;
+        const view = Horse.view();
+        if (!view || !view.marker) return;
+        pushMatrix();
+        transform(translate(view.marker[0], Arena.standHeight(view.marker[0], view.marker[1]) + 0.008, view.marker[1]));
+        transform(scalem(Horse.MARKER_RADIUS, 1, Horse.MARKER_RADIUS));
+        setMaterial({
+            color: view.inMarker ? [0.4, 1, 0.5] : [0.85, 0.85, 0.85],
+            unlit: true, alpha: 0.9, texture: softTextures.ring, soft: true
+        });
+        drawMesh(meshes.disc);
+        popMatrix();
     }
 
     // ---------- Arena or sky (inverted box) and floor ----------
@@ -731,9 +793,11 @@
         drawFloor();
     }
 
-    // The same floor tile is drawn twice: your court and the rival's
+    // The same floor tile is drawn twice: your court and the rival's. The full
+    // court (HORSE) is one floor, already in world coordinates.
     function drawFloor() {
         setMaterial(MATERIALS.court);
+        if (Arena.name() === 'full') { drawMesh(meshes.floor); return; }
         for (const hoop of [Game.player.hoop, Game.rival.hoop]) {
             pushMatrix();
             transform(translate(hoop.base[0], 0, hoop.base[2]));
@@ -761,7 +825,9 @@
             const normals = [], texcoords = [];
             const corners = [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]];
             for (let i = 0; i < fans.length; i++) {
-                for (const [u, v] of corners) { normals.push(0, 0, 1); texcoords.push(u, v); }
+                // a card faces +z (behind the baseline) or across x (the full court's stands)
+                const f = fans[i].facing || 0;
+                for (const [u, v] of corners) { normals.push(f, 0, f ? 0 : 1); texcoords.push(u, v); }
             }
             function buffer(data) {
                 const b = gl.createBuffer();
@@ -793,9 +859,16 @@
             batch.fans.forEach((fan, i) => {
                 const up = Crowd.jumpHeight(fan, time, hype, cheer, stomp);
                 const tall = 1.4 * fan.size, half = 0.35 * fan.size;
-                const x0 = fan.x - half, x1 = fan.x + half, y0 = fan.y + up, y1 = y0 + tall, z = fan.z;
-                // two triangles, counter-clockwise when seen from the court
-                p.set([x0, y0, z, x1, y0, z, x1, y1, z, x0, y0, z, x1, y1, z, x0, y1, z], i * 18);
+                const y0 = fan.y + up, y1 = y0 + tall;
+                if (fan.facing) {
+                    // in the stands: a card in the z-y plane, counter-clockwise seen from the court
+                    const x = fan.x, z0 = fan.z - half * fan.facing, z1 = fan.z + half * fan.facing;
+                    p.set([x, y0, z0, x, y0, z1, x, y1, z1, x, y0, z0, x, y1, z1, x, y1, z0], i * 18);
+                } else {
+                    const x0 = fan.x - half, x1 = fan.x + half, z = fan.z;
+                    // two triangles, counter-clockwise when seen from the court
+                    p.set([x0, y0, z, x1, y0, z, x1, y1, z, x0, y0, z, x1, y1, z, x0, y1, z], i * 18);
+                }
             });
             setMaterial(batch.material);
             gl.bindBuffer(gl.ARRAY_BUFFER, batch.position);
@@ -884,7 +957,11 @@
     // ---------- One view of the scene ----------
     // Draws everything from one camera into one rectangle of the canvas.
     // rect = { x, y, width, height } in canvas pixels (y measured from the bottom).
-    function drawView(scene, cam, rect, lights, fogDensity, time) {
+    // mirror: the HORSE Mirror condition, the whole picture flipped left for
+    // right (a mirrored projection, so the winding of every face flips too)
+    let mirrorView = false;
+    function frontWinding() { return mirrorView ? gl.CW : gl.CCW; }
+    function drawView(scene, cam, rect, lights, fogDensity, time, mirror) {
         gl.viewport(rect.x, rect.y, rect.width, rect.height);
         gl.scissor(rect.x, rect.y, rect.width, rect.height);    // only clear and draw inside the rectangle
         const fogColor = [0.62, 0.64, 0.68];
@@ -894,7 +971,10 @@
 
         // Camera: where the eye is, what it looks at, and the lens
         const view = lookAt(cam.eye.slice(), cam.at.slice(), cam.up.slice());
-        const projection = perspective(cam.fov, rect.width / rect.height, cam.near, cam.far);
+        let projection = perspective(cam.fov, rect.width / rect.height, cam.near, cam.far);
+        if (mirror) projection = mult(scalem(-1, 1, 1), projection);
+        mirrorView = !!mirror;
+        gl.frontFace(frontWinding());
         gl.uniformMatrix4fv(uniform.uView, false, flatten(view));
         gl.uniformMatrix4fv(uniform.uProjection, false, flatten(projection));
         lastView = view; lastProjection = projection;
@@ -932,6 +1012,7 @@
         gl.depthMask(false);
         drawSpots(scene.state.player, [1, 0.85, 0.2]);
         drawSpots(scene.state.rival, [1, 0.35, 0.3]);
+        drawMarker();
         for (const ball of scene.balls) drawShadow(ball);
         drawShooterShadow(scene.state.player);
         drawShooterShadow(scene.state.rival);
@@ -984,14 +1065,14 @@
         setLights(mirroredLights, eye);
         gl.uniform1f(uniform.uFade, reflection);
         gl.enable(gl.BLEND);
-        gl.frontFace(gl.CW);
+        gl.frontFace(mirrorView ? gl.CCW : gl.CW);      // the reflection is drawn upside down: the winding flips
         gl.clear(gl.DEPTH_BUFFER_BIT);          // the floor must not hide what is under it
         modelMatrix = scalem(1, -1, 1);
         for (const hoop of scene.hoops) drawHoop(hoop, time);
         for (const ball of scene.balls) drawBall(ball);
         drawShooter(scene.state.player);
         drawShooter(scene.state.rival);
-        gl.frontFace(gl.CCW);
+        gl.frontFace(frontWinding());
         gl.disable(gl.BLEND);
         gl.uniform1f(uniform.uFade, 1);
         setLights(lights, eye);
@@ -1050,7 +1131,7 @@
             // a view can draw its own balls (an instant replay draws only the replay ball)
             const viewScene = view.balls ? Object.assign({}, scene, { balls: view.balls }) : scene;
             drawView(viewScene, view.camera, rect,
-                view.blackout ? blackoutLighting(view.hoopX) : lighting, fogAmounts[i] * 0.16, time);
+                view.blackout ? blackoutLighting(view.hoopX) : lighting, fogAmounts[i] * 0.16, time, !!view.mirror);
             screens[i] = { view: lastView, projection: lastProjection, rect: rect };
         });
         gl.disable(gl.SCISSOR_TEST);

@@ -345,6 +345,35 @@ function setTwoPlayer(on) {
 
 
 
+// ---------- HORSE (horse.js) ----------
+// view = Horse.view(): names, letters, who is active, the call line, whether the hint shows
+function showHorse(view) {
+    document.getElementById('ui-layer').classList.add('horse');
+    updateHorse(view);
+}
+function hideHorse() {
+    document.getElementById('ui-layer').classList.remove('horse');
+}
+function updateHorse(view) {
+    if (!view) return;
+    for (const i of [0, 1]) {
+        document.getElementById('horse-name-' + i).textContent = view.names[i];
+        document.getElementById('horse-letters-' + i).textContent = Horse.lettersText(view.letters[i]);
+        document.getElementById('horse-side-' + i).className = view.active === i ? 'active' : '';
+    }
+    const clock = document.getElementById('horse-clock');
+    clock.textContent = view.phase === 'over' ? '' : view.clock;
+    clock.className = view.clockRed ? 'red' : '';
+    document.getElementById('horse-distance').textContent = view.phase === 'over' ? '' : view.distance.toFixed(1) + ' m';
+    const call = document.getElementById('horse-call');
+    if (view.phase === 'over') call.textContent = '';
+    else if (view.phase === 'copy') call.textContent = 'MATCH THIS: ' + view.callText + ' from the marker';
+    else call.textContent = (view.cpuTurn ? 'CPU IS SETTING' : 'YOUR CALL: ' + view.callText);
+    if (view.holdF && view.phase !== 'over') call.textContent += ' \u2014 hold F';
+    document.getElementById('horse-hint').className = view.setterIsActive && !view.cpuTurn ? '' : 'hidden';
+    document.getElementById('mirror-frame').className = view.mirror ? '' : 'hidden';
+}
+
 // ---------- Court picker (menu) and wind display ----------
 const courtSelect = document.getElementById('court-select');
 const courtBlurb = document.getElementById('court-blurb');

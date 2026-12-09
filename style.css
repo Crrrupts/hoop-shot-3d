@@ -1070,3 +1070,76 @@ body.replaying-small #rival-view-label { display: none; }
 #pause-overlay button { font-size: 16px; padding: 6px 20px; min-width: 200px; cursor: pointer; }
 #pause-overlay button.big { font-size: 20px; font-weight: bold; }
 #pause-overlay .small { color: #bbb; font-size: 13px; margin-top: 6px; }
+
+/* ---------- HORSE (horse.js) ---------- */
+#horse-hud { display: none; }
+.horse #horse-hud { display: block; }
+.horse #top-left, .horse #top-right, .horse #race-bar, .horse #fan-meter, .horse #hype-row,
+.horse #rival-view, .horse #spot-display, .horse #effects-list, .horse #camera-display, .horse #wind-display, .horse #court-display { display: none; }
+#horse-letters {
+    position: absolute;
+    top: 20px;
+    width: 100%;
+    text-align: center;
+    font-size: 26px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    color: #aaa;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+#horse-letters > span { display: inline-block; margin: 0 28px; }
+#horse-letters > span.active { color: #fff; }
+#horse-letters > span.active [id^="horse-name"] { color: #7dff9b; }
+#horse-call {
+    position: absolute;
+    top: 98px;                  /* under the toast (62px), above the banner (150px) */
+    width: 100%;
+    text-align: center;
+    font-size: 18px;
+    color: #ffd86b;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+/* the HORSE Mirror condition: the picture is a mirror, so it gets a frame */
+#mirror-frame {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border: 16px solid #8a6a3a;
+    border-image: linear-gradient(135deg, #c9a45c, #6b4b22 40%, #d9b86f 60%, #5a3d18) 1;
+    box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.6);
+}
+#mirror-frame.hidden { display: none; }
+#horse-clock {
+    position: absolute;
+    top: 54px;
+    width: 100%;
+    text-align: center;
+    font-size: 22px;
+    font-weight: bold;
+    color: #eee;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+#horse-clock.red { color: #ff5a5a; }
+#horse-distance {
+    position: absolute;
+    top: 122px;
+    width: 100%;
+    text-align: center;
+    font-size: 14px;
+    color: #ccc;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+#horse-hint {
+    position: absolute;
+    left: 20px;
+    bottom: 16px;
+    font-size: 13px;
+    color: #ccc;
+    background: rgba(0, 0, 0, 0.5);
+    padding: 6px 10px;
+    border-radius: 6px;
+}
+#horse-hint.hidden { display: none; }
+#horse-keys { margin: 8px auto; border-collapse: collapse; font-size: 14px; }
+#horse-keys td { padding: 3px 10px; text-align: left; }
+#horse-keys td:first-child { color: #bbb; }

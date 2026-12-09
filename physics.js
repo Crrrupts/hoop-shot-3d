@@ -69,6 +69,7 @@ const Physics = (function () {
             inFlight: false,
             flightTime: 0,
             touchedFloor: false,
+            floorTouches: 0,            // how many times it has come down on the floor (HORSE floor-bounce shots)
             floorTime: 0,
             scored: false,
             touchedRim: false,
@@ -137,14 +138,17 @@ const Physics = (function () {
             ball.vel[2] *= FLOOR_FRICTION;
             // Stop tiny bounces so the ball can roll
             if (ball.vel[1] < 0.4) ball.vel[1] = 0;
+            ball.floorTouches++;
         }
         ball.touchedFloor = true;
     }
 
     // Sphere vs axis-aligned box (backboard, pole). Handles faces, edges and corners.
     // grip is optional: the backboard has it, the pole does not.
-    function collideBox(ball, box, restitution, surface, grip) {
-        const o = hoopOrigin(ball.hoop);
+    // fixed: the box is in world coordinates (the arena's stands and walls);
+    // otherwise it moves with the hoop (backboard, pole).
+    function collideBox(ball, box, restitution, surface, grip, fixed) {
+        const o = fixed ? [0, 0, 0] : hoopOrigin(ball.hoop);
         const min = [box.min[0] + o[0], box.min[1], box.min[2] + o[2]];
         const max = [box.max[0] + o[0], box.max[1], box.max[2] + o[2]];
         const closest = [0, 0, 0];
@@ -163,7 +167,34 @@ const Physics = (function () {
         for (let i = 0; i < 3; i++) ball.pos[i] += n[i] * push;
         if (grip) bounce(ball, n, restitution, grip, surface);
         else reflect(ball, n, restitution, surface);
-        return true;
+        return { normal: n };
+    }
+
+    // ---------- The arena (arena.js) ----------
+    // boxes: the stands' steps ('stand') and the walls ('wall'), world-fixed.
+    // bounds: { x0, x1, z0, z1 } the ball is out of play 1 m outside of; null
+    // keeps the old rule (15 m from the hoop).
+    let arena = null;
+    function setArena(next) { arena = next || null; }
+
+    function collideArena(ball) {
+        if (!arena) return;
+        for (const box of arena.boxes) {
+            const wasFalling = ball.vel[1] < 0;
+            const hit = box.surface === 'wall'
+                ? collideBox(ball, box, RESTITUTION.board, 'wall', GRIP.board, true)
+                : collideBox(ball, box, ball.hoop.floorBounce, 'floor', 0, true);
+            if (!hit) continue;
+            if (box.surface === 'wall') { ball.touchedWall = true; continue; }
+            // a step is a floor: it counts a touch and lets the ball settle and roll
+            ball.touchedFloor = true;
+            if (hit.normal[1] > 0.5 && wasFalling) {
+                ball.vel[0] *= FLOOR_FRICTION;
+                ball.vel[2] *= FLOOR_FRICTION;
+                if (ball.vel[1] < 0.4) ball.vel[1] = 0;
+                ball.floorTouches++;
+            }
+        }
     }
 
     // Sphere vs torus (the rim). The rim is a circle of radius RIM_RADIUS lying
@@ -249,6 +280,7 @@ const Physics = (function () {
         if (collideRim(ball)) ball.touchedRim = true;
         if (collideBox(ball, BOARD, RESTITUTION.board, 'board', GRIP.board)) ball.touchedBoard = true;
         collideBox(ball, POLE, RESTITUTION.pole, 'pole');
+        collideArena(ball);
         collideFloor(ball);
         checkBasket(ball, prevY);
         applyNet(ball, dt);
@@ -261,7 +293,11 @@ const Physics = (function () {
         ball.spinAngle += spinRate * dt;
 
         ball.flightTime += dt;
-        if (ball.touchedFloor) ball.floorTime += dt;
+        // time spent down on the floor (rolling or resting): shotOver ends a ball
+        // after 0.8 s of it. A ball that has bounced back up is in the air again.
+        // Race modes: time since the first floor touch (the old rule). On a HORSE
+        // arena: only time spent down on the floor, so a bounce shot stays alive in the air.
+        if (ball.touchedFloor && (!arena || ball.pos[1] <= BALL_RADIUS + 0.02)) ball.floorTime += dt;
     }
 
     // ---------- Public functions ----------
@@ -283,10 +319,12 @@ const Physics = (function () {
         ball.inFlight = true;
         ball.flightTime = 0;
         ball.touchedFloor = false;
+        ball.floorTouches = 0;
         ball.floorTime = 0;
         ball.scored = false;
         ball.touchedRim = false;
         ball.touchedBoard = false;
+        ball.touchedWall = false;
         ball.rimTime = 0;
         ball.accumulator = 0;
     }
@@ -294,14 +332,20 @@ const Physics = (function () {
     // Is this ball finished? (game.js removes it from the court)
     function shotOver(ball) {
         if (!ball.inFlight) return false;
-        const o = ball.hoop.base;
-        const out = Math.abs(ball.pos[0] - o[0]) > 15 || Math.abs(ball.pos[2] - o[2]) > 15;
+        const o = ball.hoop.base, p = ball.pos;
+        const b = arena && arena.bounds;
+        const out = b
+            ? p[0] < b.x0 - 1 || p[0] > b.x1 + 1 || p[2] < b.z0 - 1 || p[2] > b.z1 + 1
+            : Math.abs(p[0] - o[0]) > 15 || Math.abs(p[2] - o[2]) > 15;
         return out || ball.floorTime > 0.8 || ball.flightTime > 6.0;
     }
 
     // Would a throw go in? Runs the whole shot instantly on a copy, without
     // sounds or scoring. Used for the rival's aim and the Sweet Spot zone.
-    // options (optional): { rimScale, wind } to try a different rim size or wind.
+    // options (optional): { rimScale, wind } to try a different rim size or wind;
+    //   path(ball)  only a score whose path passes this check counts (HORSE: bank, swish...)
+    //   bounce      keep going through the first floor contact (HORSE floor-bounce shots):
+    //               the throw ends at the second contact instead
     function wouldScore(hoop, pos, vel, options) {
         options = options || {};
         const testHoop = createHoop(hoop.base[0], hoop.base[2]);
@@ -317,11 +361,13 @@ const Physics = (function () {
         // or it is falling well below the rim (nothing down there can send it
         // back up into the hoop, so it can no longer score).
         const giveUpBelow = RIM_HEIGHT - 0.35;
-        for (let i = 0; i < 6 * 240 && !ball.touchedFloor && !ball.scored; i++) {
+        const bounce = !!options.bounce;
+        for (let i = 0; i < 6 * 240 && !ball.scored && (bounce ? ball.floorTouches < 2 : !ball.touchedFloor); i++) {
             step(ball, STEP);
-            if (ball.vel[1] < 0 && ball.pos[1] < giveUpBelow) break;
+            // (with a bounce allowed, only give up once the ball has had its bounce)
+            if (ball.vel[1] < 0 && ball.pos[1] < giveUpBelow && (!bounce || ball.touchedFloor)) break;
         }
-        return ball.scored;
+        return ball.scored && (!options.path || !!options.path(ball));
     }
 
     // Points along the flight path, ignoring collisions. Used for the aim arc
@@ -345,7 +391,7 @@ const Physics = (function () {
     return {
         // constants Isaiah can use to build matching geometry
         G, BALL_RADIUS, RIM_HEIGHT, RIM_RADIUS, RIM_TUBE, NET_DEPTH, BOARD, POLE,
-        createHoop, createBall, update, launch, shotOver, wouldScore, predictPath,
+        createHoop, createBall, update, launch, shotOver, wouldScore, predictPath, setArena,
         hoopOrigin, rimCenter, rimRadius,
         set onBasket(fn) { onBasket = fn; },
         set onBounce(fn) { onBounce = fn; }

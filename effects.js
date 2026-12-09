@@ -102,6 +102,7 @@ const Effects = (function () {
             }
 
             if (!isPerson(data.shooter)) return;
+            if (Game.state.options.mode === 'horse') return;       // HORSE judges its own shots (horse.js)
             const view = viewOf(data.shooter);
             popup('+' + data.points, [rim[0], rim[1] + 0.45, rim[2]], 'points', view);
             if (data.swish) popup('SWISH!', [rim[0], rim[1] + 0.95, rim[2]], 'swish', view);

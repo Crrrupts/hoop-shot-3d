@@ -125,7 +125,10 @@ const Textures = (function () {
     //
     // floor comes from courts.js: { kind, base, paint, line, logo }
     //   kind = 'wood', 'asphalt', 'concrete', 'grid' or 'ice'
-    function court(width, z0, z1, floor) {
+    // full (optional): paint a whole court instead of one tile:
+    //   { x0, x1, near, far, farRim, half }  sidelines, baselines, the far
+    //   rim's z and the half-court line (metres). See Arena.FULL.
+    function court(width, z0, z1, floor, full) {
         const S = 2048;
         const c = makeCanvas(S, S), g = c.getContext('2d');
         const rand = randomMaker(21);
@@ -206,7 +209,8 @@ const Textures = (function () {
         }
 
         // court edges (meters)
-        const left = -7.2, right = 7.2, baseline = -1.0, far = 13.0;
+        const left = full ? full.x0 : -7.2, right = full ? full.x1 : 7.2;
+        const baseline = full ? full.near : -1.0, far = full ? full.far : 13.0;
         // darker floor outside the lines
         g.fillStyle = 'rgba(30,22,18,0.4)';
         g.fillRect(x0, z0, width, baseline - z0);
@@ -214,34 +218,51 @@ const Textures = (function () {
         g.fillRect(x0, baseline, left - x0, far - baseline);
         g.fillRect(right, baseline, x0 + width - right, far - baseline);
 
-        // painted key (the lane under the hoop)
-        const keyHalf = 1.8, freeThrow = 4.4;
-        g.fillStyle = floor.paint;
-        g.fillRect(-keyHalf, baseline, 2 * keyHalf, freeThrow - baseline);
+        const keyHalf = 1.8, keyLength = 5.4, arc = 5.2;
+        // One end of the court: the key, the free-throw circle, the arc under the
+        // rim and the three-point line. rimZ is where the rim is; dir is which way
+        // the court runs from there (+1 from the near end, -1 from the far end).
+        function paintEnd(rimZ, base, dir) {
+            const freeThrow = base + dir * keyLength;
+            g.fillStyle = floor.paint;
+            g.fillRect(-keyHalf, Math.min(base, freeThrow), 2 * keyHalf, keyLength);
+            g.strokeStyle = floor.line;
+            g.strokeRect(-keyHalf, Math.min(base, freeThrow), 2 * keyHalf, keyLength);           // key
+            g.beginPath(); g.arc(0, freeThrow, 1.8, 0, 2 * Math.PI); g.stroke();                  // free-throw circle
+            g.beginPath(); g.arc(0, rimZ, 1.25, dir > 0 ? 0 : Math.PI, dir > 0 ? Math.PI : 2 * Math.PI); g.stroke();   // under the rim
+            // three-point line: straight in the corners, then an arc 5.2 m from the rim
+            g.beginPath();
+            g.moveTo(-arc, base);
+            g.lineTo(-arc, rimZ);
+            g.arc(0, rimZ, arc, Math.PI, 0, dir > 0);
+            g.lineTo(arc, base);
+            g.stroke();
+        }
 
         g.strokeStyle = floor.line;
         g.lineWidth = 0.06;
         g.lineCap = 'butt';
         g.strokeRect(left, baseline, right - left, far - baseline);             // boundary
-        g.strokeRect(-keyHalf, baseline, 2 * keyHalf, freeThrow - baseline);    // key
-        g.beginPath(); g.arc(0, freeThrow, 1.8, 0, 2 * Math.PI); g.stroke();    // free-throw circle
-        g.beginPath(); g.arc(0, 0, 1.25, 0, Math.PI); g.stroke();               // small arc under the rim
-        // three-point line: straight in the corners, then an arc 5.2 m from the rim
-        const arc = 5.2;
-        g.beginPath();
-        g.moveTo(-arc, baseline);
-        g.lineTo(-arc, 0);
-        g.arc(0, 0, arc, Math.PI, 0, true);
-        g.lineTo(arc, baseline);
-        g.stroke();
-        // half of the center circle at the far end
-        g.beginPath(); g.arc(0, far, 1.8, Math.PI, 2 * Math.PI); g.stroke();
+        paintEnd(0, baseline, 1);
+        if (full) {
+            paintEnd(full.farRim, far, -1);
+            // the half-court line and the centre circle
+            g.beginPath(); g.moveTo(left, full.half); g.lineTo(right, full.half); g.stroke();
+            g.beginPath(); g.arc(0, full.half, 1.8, 0, 2 * Math.PI); g.stroke();
+        } else {
+            // half of the center circle at the far end
+            g.beginPath(); g.arc(0, far, 1.8, Math.PI, 2 * Math.PI); g.stroke();
+        }
 
         // placeholder court logo (Bom can replace this)
         g.fillStyle = floor.paint;
         g.font = 'bold 1.1px sans-serif';
         g.textAlign = 'center';
-        g.fillText(floor.logo, 0, 9.2);
+        if (full) {
+            g.save(); g.translate(-3.2, full.half); g.rotate(Math.PI / 2); g.fillText(floor.logo, 0, 0); g.restore();
+        } else {
+            g.fillText(floor.logo, 0, 9.2);
+        }
         return c;
     }
 

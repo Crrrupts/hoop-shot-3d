@@ -14,6 +14,8 @@ const Game = (function () {
     const PU = (typeof PowerUps !== 'undefined') ? PowerUps : require('./powerups.js');
     const CourtList = (typeof Courts !== 'undefined') ? Courts : require('./courts.js');
     const Mods = (typeof Modifiers !== 'undefined') ? Modifiers : require('./modifiers.js');
+    const HorseRef = (typeof Horse !== 'undefined') ? Horse : require('./horse.js');
+    const ArenaRef = (typeof Arena !== 'undefined') ? Arena : require('./arena.js');
 
     // ---------- Settings (starting values, easy to change) ----------
     const SETTINGS = {
@@ -81,6 +83,24 @@ const Game = (function () {
     const BASE_ARC = 52;                // degrees, mouse at the center
     const ARC_RANGE = 12;               // mouse up/down changes the arc +/- this
     const YAW_RANGE = 8;                // mouse left/right turns the shot +/- this
+    // HORSE floor-bounce throw (see shotVelocity): thrown down at the floor
+    const FLOOR_ARC = 40;               // degrees below level, mouse at the center
+    const FLOOR_ARC_RANGE = 15;         // mouse up/down changes it +/- this
+    const FLOOR_MIN_SPEED = 9.0;        // m/s at 0% power
+    const FLOOR_MAX_SPEED = 13.0;       // m/s at 100% power
+    const FLOOR_TUNED_AT = 3.0;         // the distance those floor speeds were tuned for (m)
+    // HORSE free positions: the meter brackets the speed that reaches the rim (see shotVelocity)
+    const REACH_LOW = 0.78;             // 0% power, as a share of the reaching speed
+    const REACH_HIGH = 1.22;            // 100% power
+    // Far out the bracket tightens, so the make window stays several points wide
+    // (a deep heave is learnable, not luck): from REACH_NEAR m to REACH_FAR m
+    // it narrows to REACH_FAR_LOW..REACH_FAR_HIGH.
+    const REACH_NEAR = 6, REACH_FAR = 26;
+    const REACH_FAR_LOW = 0.93, REACH_FAR_HIGH = 1.07;
+    // Standing behind the backboard's plane the throw is a lob over the board
+    const LOB_BEHIND = -0.4;            // z of the board's back
+    const LOB_ARC = 74, LOB_ARC_RANGE = 12;
+    const WALL_ARC = 57.5, WALL_ARC_RANGE = 17.5;   // degrees (40 to 75): the HORSE wall shot; the arc that works changes with the distance
 
     // Streak tiers: makes in a row -> bonus. One miss drops you back to zero.
     // A basket is worth  base points x multiplier + bonus.
@@ -113,6 +133,8 @@ const Game = (function () {
             combo: 0, bestCombo: 0,     // real makes in a row (for the combo leaderboard; cards cannot change it)
             cardsUsed: [],              // the power-up cards this shooter picked this match (post-game stats)
             spot: 3,
+            pos: null,                  // HORSE: a free standing place [x, z]; null = stand on `spot`
+            call: null,                 // HORSE: the called shot { type, conditions } that this shooter's throws are judged by
             balls: [],                  // balls in the air or bouncing
             queue: [],                  // balls waiting to be counted, in throw order (see settle)
             pending: [],                // delayed throws (Double Ball's second ball)
@@ -126,6 +148,9 @@ const Game = (function () {
     const player = makeShooter('player', 0);
     const rival = makeShooter('rival', SETTINGS.courtGap);
     function opponentOf(shooter) { return shooter === player ? rival : player; }
+    // Whose shooter the mouse and Space belong to: always you, except in HORSE
+    // where horse.js says whose turn it is
+    function activeShooter() { return state.horse ? state.horse.active : player; }
 
     const state = {
         mode: 'menu',
@@ -151,6 +176,7 @@ const Game = (function () {
         modifierAt: 0,                  // which pick the match modifier shows up at (0 = no modifier this match)
         modifier: null,                 // the match modifier, once it has shown up (modifiers.js)
         options: {},                    // what the current match was started with (R restarts it)
+        horse: null,                    // HORSE mode (horse.js): { active } whose turn it is; null in every other mode
         followBall: null,               // your newest ball (for the Ball Follow camera)
         shotDir: [0, 0, -1],            // which way it was thrown
         player: player,
@@ -210,33 +236,139 @@ const Game = (function () {
     const SEED_RANGE = 2176782336;      // 36^6: a seed fits in 6 letters or digits (challenge codes)
     // What your gear cards do (cards.js). No gear in the node tests.
     function gear() {
-        if (typeof Cards !== 'undefined' && !state.twoPlayer) return Cards.gearBonus();    // no gear in two-player
+        if (typeof Cards !== 'undefined' && !state.twoPlayer && !state.horse) return Cards.gearBonus();    // no gear in two-player or HORSE
         return { wobbleScale: 1, rimScale: 1, freeMissChance: 0 };
     }
 
     // ---------- Shot math ----------
     // Where a shooter stands for a spot (their hoop's position + the spot's arc)
     function spotPosition(spotNumber, shooter) {
+        if (shooter && shooter.pos) return [shooter.pos[0], releaseHeight(shooter), shooter.pos[1]];
         const s = SPOTS[spotNumber - 1];
         const base = (shooter || player).hoop.base;
         const a = s.angle * Math.PI / 180;
         return [base[0] + Math.sin(a) * s.dist, RELEASE_HEIGHT, base[2] + Math.cos(a) * s.dist];
     }
 
+    // How high the ground is under a shooter (the stands, in HORSE), and where the
+    // ball leaves their hands
+    function groundHeight(shooter) {
+        return shooter && shooter.pos ? ArenaRef.standHeight(shooter.pos[0], shooter.pos[1]) : 0;
+    }
+    function releaseHeight(shooter) { return RELEASE_HEIGHT + groundHeight(shooter); }
+    // The meter's bracket around the reaching speed at this distance (see REACH_*)
+    function reachBracket(dist) {
+        const t = Math.max(0, Math.min(1, (dist - REACH_NEAR) / (REACH_FAR - REACH_NEAR)));
+        return { lo: REACH_LOW + t * (REACH_FAR_LOW - REACH_LOW), hi: REACH_HIGH - t * (REACH_HIGH - REACH_FAR_HIGH) };
+    }
+    // How finely the window search tries the meter for a free shooter: far out the
+    // make window is only a few points wide, and a coarse pass would skip it
+    function searchStep(shooter) {
+        if (shooter.call && shooter.call.type === 'wall') return 2;     // a carom's windows are 3+ points wide (and its flights are long: every sim costs)
+        const d = hoopDistance(shooter);
+        return d < 8 ? COARSE_STEP : d < 14 ? 2 : 1;
+    }
+
+    // How far a free-standing shooter is from their hoop's home position, along the floor.
+    function hoopDistance(shooter) {
+        const base = shooter.hoop.base;
+        return Math.hypot(base[0] - shooter.pos[0], base[2] - shooter.pos[1]);
+    }
+    // The launch speed that lands the ball on the rim's centre from a free-standing
+    // shooter at a given arc (radians above level), ignoring wind and the hoop's slide.
+    // Plain projectile motion: d = v cos(p) t, h = v sin(p) t - g t^2 / 2.
+    function reachSpeed(shooter, pitch) {
+        return reachSpeedFor(hoopDistance(shooter), Physics.RIM_HEIGHT - releaseHeight(shooter), pitch);
+    }
+    // The speed that carries a ball d metres along the floor and h metres up
+    // (h < 0: down) at this pitch, ignoring wind and spin
+    function reachSpeedFor(d, h, pitch) {
+        d = Math.max(0.5, d);
+        const c = Math.cos(pitch), t = Math.tan(pitch);
+        const drop = d * t - h;                             // how far below the aim line the target sits
+        if (drop <= 0.05 || c < 0.05) return MAX_SPEED;    // too flat an arc to ever get there
+        return Math.sqrt(Physics.G * d * d / (2 * c * c * drop));
+    }
+
     // power 0..100, aimX/aimY -1..1, wobble in radians (random aim error)
-    function shotVelocity(spotNumber, power, aimX, aimY, wobble) {
+    // shooter (optional): a shooter standing at a free position (shooter.pos) faces the hoop from there
+    // flat (HORSE): a floor or wall call thrown without its special throw (F
+    // was not held at the release): the ordinary arc, which cannot make the call
+    function shotVelocity(spotNumber, power, aimX, aimY, wobble, shooter, flat) {
         const s = SPOTS[spotNumber - 1];
         const a = s.angle * Math.PI / 180;
         wobble = wobble || 0;
         // face the hoop's home position (a moving hoop is the challenge)
         let yaw = Math.atan2(-Math.sin(a), -Math.cos(a));
+        if (shooter && shooter.pos) {
+            const base = shooter.hoop.base;
+            yaw = Math.atan2(base[0] - shooter.pos[0], base[2] - shooter.pos[1]);
+        }
         // mouse right (aimX > 0) turns the shot to the shooter's right
         yaw += -aimX * YAW_RANGE * Math.PI / 180 + (Math.random() * 2 - 1) * wobble;
-        const pitch = (BASE_ARC + aimY * ARC_RANGE) * Math.PI / 180 + (Math.random() * 2 - 1) * wobble;
-        const speed = MIN_SPEED + (Math.max(0, Math.min(power, 100)) / 100) * (MAX_SPEED - MIN_SPEED);
+        let pitch = (BASE_ARC + aimY * ARC_RANGE) * Math.PI / 180 + (Math.random() * 2 - 1) * wobble;
+        let speed = MIN_SPEED + (Math.max(0, Math.min(power, 100)) / 100) * (MAX_SPEED - MIN_SPEED);
+        if (shooter && shooter.pos) {
+            // HORSE: the shooter stands anywhere, so the meter follows the distance.
+            // Half power is the throw that lands on the rim's centre from here at
+            // this arc; 0 and 100 are REACH_LOW / REACH_HIGH times that. A longer
+            // shot keeps the same meter but a thinner make window (the same power
+            // error moves the ball further).
+            // Behind the board the shot is a lob: up over the glass and down from behind.
+            if (shooter.pos[1] < LOB_BEHIND) pitch = (LOB_ARC + aimY * LOB_ARC_RANGE) * Math.PI / 180 + (Math.random() * 2 - 1) * wobble;
+            const need = reachSpeed(shooter, pitch), bracket = reachBracket(hoopDistance(shooter));
+            speed = need * (bracket.lo + (Math.max(0, Math.min(power, 100)) / 100) * (bracket.hi - bracket.lo));
+            if (!flat && shooter.call && shooter.call.type === 'wall') {
+                // HORSE wall call: up over the board, off the back wall and back
+                // down into the rim. The throw aims at the hoop's reflection in
+                // the wall, so the carom comes back to the hoop, and the meter is
+                // the reach bracket for the whole flight (13 to 19 m of ball
+                // travel: the deep shot's meter). The wall takes speed off the
+                // ball, so the makes sit high on the meter (power 75 to 95 at the
+                // middle arcs). Aim up/down picks the arc: WALL_ARC ± WALL_ARC_RANGE.
+                const wallZ = ArenaRef.current().bounds ? ArenaRef.current().bounds.z0 : -5.075;
+                const mirror = [shooter.hoop.base[0], 2 * wallZ - shooter.hoop.base[2]];
+                const flight = Math.hypot(mirror[0] - shooter.pos[0], mirror[1] - shooter.pos[1]);
+                yaw = Math.atan2(mirror[0] - shooter.pos[0], mirror[1] - shooter.pos[1])
+                    - aimX * YAW_RANGE * Math.PI / 180 + (Math.random() * 2 - 1) * wobble;
+                pitch = (WALL_ARC + aimY * WALL_ARC_RANGE) * Math.PI / 180 + (Math.random() * 2 - 1) * wobble;
+                const wallNeed = reachSpeedFor(flight, Physics.RIM_HEIGHT - releaseHeight(shooter), pitch), wb = reachBracket(flight);
+                speed = wallNeed * (wb.lo + (Math.max(0, Math.min(power, 100)) / 100) * (wb.hi - wb.lo));
+            }
+        }
+        if (!flat && shooter && shooter.call && shooter.call.type === 'floor') {
+            // HORSE floor-bounce call: the ball is thrown DOWN at the floor, harder, so it
+            // bounces up and over the rim. Aim up/down picks how steep (25 to 55 degrees
+            // below level); the power meter picks 9 to 13 m/s. HORSE only.
+            pitch = -(FLOOR_ARC + aimY * FLOOR_ARC_RANGE) * Math.PI / 180 + (Math.random() * 2 - 1) * wobble;
+            speed = FLOOR_MIN_SPEED + (Math.max(0, Math.min(power, 100)) / 100) * (FLOOR_MAX_SPEED - FLOOR_MIN_SPEED);
+            // a bounce carries about as far as the square of its speed: scale by the distance
+            if (shooter.pos) speed *= Math.sqrt(hoopDistance(shooter) / FLOOR_TUNED_AT);
+        }
         const h = Math.cos(pitch) * speed;
-        return [Math.sin(yaw) * h, Math.sin(pitch) * speed, Math.cos(yaw) * h];
+        const v = [Math.sin(yaw) * h, Math.sin(pitch) * speed, Math.cos(yaw) * h];
+        // HORSE, on the run: a shooter who is walking throws from a moving body
+        if (shooter && shooter.pos && shooter.walkVel) { v[0] += shooter.walkVel[0]; v[2] += shooter.walkVel[1]; }
+        return v;
     }
+    // The aim the shot really uses: the Inverted condition (HORSE) turns the
+    // mouse around, left for right and up for down.
+    function aimFor(shooter, aimX, aimY) {
+        return PU.has(shooter, 'inverted') ? [-aimX, -aimY] : [aimX, aimY];
+    }
+
+    // The options for a test throw (Physics.wouldScore): the caller's, plus, for a
+    // shooter with a HORSE call, the path that must count (bank, swish...) and
+    // whether the ball may bounce off the floor first.
+    function callOptions(shooter, base) {
+        const call = shooter.call;
+        if (!call) return base || {};
+        return Object.assign({}, base, {
+            path: (ball) => HorseRef.pathOk(call.type, ball),
+            bounce: call.type === 'floor' || call.type === 'wall'
+        });
+    }
+    function callKey(shooter) { return shooter.call ? shooter.call.type : ''; }
 
     // The widest range of power that scores from a spot with a given aim.
     // Returns { lo, hi, best } in percent, or null if nothing scores.
@@ -244,21 +376,23 @@ const Game = (function () {
     // options (optional): { rimScale, wind } passed on to Physics.wouldScore.
     function makeWindow(shooter, spotNumber, aimX, aimY, options) {
         const pos = spotPosition(spotNumber, shooter);
+        options = callOptions(shooter, options);
         const tried = new Map();                // each power is only simulated once
         function scores(p) {
             if (p < 0 || p > 100) return false;
             if (!tried.has(p)) {
-                tried.set(p, Physics.wouldScore(shooter.hoop, pos, shotVelocity(spotNumber, p, aimX, aimY, 0), options));
+                tried.set(p, Physics.wouldScore(shooter.hoop, pos, shotVelocity(spotNumber, p, aimX, aimY, 0, shooter), options));
             }
             return tried.get(p);
         }
         // 1. A coarse pass: try every third power and find the widest run that scores
         let best = null, start = null;
-        for (let p = 0; p <= 102; p += COARSE_STEP) {
+        const step = shooter.pos ? searchStep(shooter) : COARSE_STEP;
+        for (let p = 0; p <= 102; p += step) {
             const hit = scores(p);
             if (hit && start === null) start = p;
             if (!hit && start !== null) {
-                if (!best || p - start > best.hi - best.lo) best = { lo: start, hi: p - COARSE_STEP };
+                if (!best || p - start > best.hi - best.lo) best = { lo: start, hi: p - step };
                 start = null;
             }
         }
@@ -277,9 +411,10 @@ const Game = (function () {
     // return the widest scoring range. (Slow: about 100 simulations.)
     function makeWindowFull(shooter, spotNumber, aimX, aimY, options) {
         const pos = spotPosition(spotNumber, shooter);
+        options = callOptions(shooter, options);
         let best = null, start = null;
         for (let p = 0; p <= 101; p++) {
-            const hit = p <= 100 && Physics.wouldScore(shooter.hoop, pos, shotVelocity(spotNumber, p, aimX, aimY, 0), options);
+            const hit = p <= 100 && Physics.wouldScore(shooter.hoop, pos, shotVelocity(spotNumber, p, aimX, aimY, 0, shooter), options);
             if (hit && start === null) start = p;
             if (!hit && start !== null) {
                 if (!best || p - 1 - start > best.hi - best.lo) best = { lo: start, hi: p - 1 };
@@ -294,10 +429,15 @@ const Game = (function () {
     // shooter's spot: how far the wind carries the ball, turned against it.
     function windEstimate(shooter, wind) {
         const spot = SPOTS[shooter.spot - 1];
-        const a = spot.angle * Math.PI / 180;
+        let a = spot.angle * Math.PI / 180, dist = spot.dist;
+        if (shooter.pos) {                                  // a free position: the direction and distance from there
+            const dx = shooter.pos[0] - shooter.hoop.base[0], dz = shooter.pos[1] - shooter.hoop.base[2];
+            a = Math.atan2(dx, dz);
+            dist = Math.hypot(dx, dz) || 1;
+        }
         const right = [Math.cos(a), 0, -Math.sin(a)];       // the shooter's right-hand side
         const drift = 0.5 * (wind[0] * right[0] + wind[2] * right[2]) * 1.2 * 1.2;     // about 1.2 s in the air
-        return -drift / (spot.dist * YAW_RANGE * Math.PI / 180);
+        return -drift / (dist * YAW_RANGE * Math.PI / 180);
     }
 
     // The best aim and the power meter's zones for a shooter's current spot:
@@ -314,7 +454,7 @@ const Game = (function () {
         // the wind to the nearest 0.05: the guide is only worked out again when
         // the wind moves to a new step
         const wind = [Math.round(state.wind[0] * 20) / 20, 0, 0];
-        const key = [shooter.spot, shooter.hoop.rimScale, wind[0], state.court.id].join('|');
+        const key = [shooter.spot, shooter.hoop.rimScale, wind[0], state.court.id, callKey(shooter), shooter.pos ? shooter.pos.join(',') : ''].join('|');
         let cached = zoneCache[shooter.id];
         if (!cached || cached.key !== key) {
             // try a few aims around the first guess and keep the one with the widest green zone
@@ -355,7 +495,7 @@ const Game = (function () {
         const ax = Math.round(aimX * 50) / 50, ay = Math.round(aimY * 50) / 50;     // to the nearest 0.02
         // the wind to the nearest 0.05 (close enough that the zone stays accurate)
         const wind = [Math.round(state.wind[0] * 20) / 20, 0, 0];
-        const setup = [shooter.spot, shooter.hoop.rimScale, wind[0], state.court.id].join('|');
+        const setup = [shooter.spot, shooter.hoop.rimScale, wind[0], state.court.id, callKey(shooter), shooter.pos ? shooter.pos.join(',') : ''].join('|');
         let cache = aimZones[shooter.id];
         if (!cache || cache.setup !== setup) cache = aimZones[shooter.id] = { setup: setup, zones: new Map() };
         const key = ax + ',' + ay;
@@ -370,7 +510,10 @@ const Game = (function () {
     // Is the green zone drawn on a shooter's meter? Always, except on Hard
     // and while the Blind Meter sabotage is on them. The Sweet Spot card shows it anyway.
     function zoneVisible(shooter) {
+        if (state.horse && state.options.opponent === 'cpu' && shooter === rival) return false;   // the CPU needs no zone
+        if (shooter.walkVel && (shooter.walkVel[0] || shooter.walkVel[1])) return false;    // no zone on the run
         if (PU.has(shooter, 'sweet') || PU.has(shooter, 'placeholder')) return true;
+        if (state.horse) return !PU.has(shooter, 'blind');        // HORSE: every difficulty, unless Blind meter is called
         return difficulty().name !== 'Hard' && !PU.has(shooter, 'blind');
     }
 
@@ -380,7 +523,7 @@ const Game = (function () {
     // needed, uses the nearest power inside the zone that does score.
     function surePower(shooter, power, aimX, aimY, zone) {
         const pos = spotPosition(shooter.spot, shooter);
-        const scores = (p) => Physics.wouldScore(shooter.hoop, pos, shotVelocity(shooter.spot, p, aimX, aimY, 0), { wind: state.wind });
+        const scores = (p) => Physics.wouldScore(shooter.hoop, pos, shotVelocity(shooter.spot, p, aimX, aimY, 0, shooter), callOptions(shooter, { wind: state.wind }));
         // look further and further from the released power, on both sides
         for (let off = 0; off <= zone.hi - zone.lo; off += 0.5) {
             if (power - off >= zone.lo && scores(power - off)) return power - off;
@@ -434,7 +577,8 @@ const Game = (function () {
     // the real zone (aimZone), wider the more the crowd leans your way, and
     // smaller while the opponent is On Fire from a full meter. A release in it goes in.
     function greenZone(shooter, aimX, aimY) {
-        const zone = aimZone(shooter, aimX, aimY);
+        const real = aimFor(shooter, aimX, aimY);
+        const zone = aimZone(shooter, real[0], real[1]);
         if (!zone) return null;
         let lo = zone.lo, hi = zone.hi;
         let bonus = Math.max(0, lean(shooter)) * SETTINGS.fans.zoneBonus;
@@ -458,6 +602,7 @@ const Game = (function () {
     // A shooter's tier counting the crowd: a full fan meter keeps them at
     // least On Fire (see pullFans)
     function heatTier(shooter) {
+        if (state.horse) return null;                   // no heat in HORSE
         const tier = tierFor(shooter.streak);
         if (shooter.crowdFire && (!tier || tier.makes < TIERS[1].makes)) return TIERS[1];
         return tier;
@@ -501,7 +646,7 @@ const Game = (function () {
         shooter.streak = value;
         shooter.bestStreak = Math.max(shooter.bestStreak, value);
         const after = tierFor(value);
-        if (after && after !== before) {
+        if (after && after !== before && !state.horse) {           // no tiers or heat in HORSE
             emit('tier', { shooter: shooter, tier: after });
             pullFans(shooter, SETTINGS.fans.tier);
             // the opponent catching fire ends a crowd-given On Fire
@@ -572,7 +717,7 @@ const Game = (function () {
         if (shooter.streak > 0 && PU.useOne(shooter, 'second')) return;     // Second Chance
         // Wristband gear: once a game, a miss may keep your streak
         if (shooter === player && tierFor(player.streak) && !player.freeMissUsed &&
-            Math.random() < gear().freeMissChance) {
+            state.options.mode !== 'horse' && Math.random() < gear().freeMissChance) {
             player.freeMissUsed = true;
             hud('showToast', 'Wristband saved your streak!', 'buff');
             return;
@@ -620,9 +765,9 @@ const Game = (function () {
 
     // Throw from the shooter's current spot. A new ball is ready right away,
     // so several balls can be in the air at once.
-    function throwBall(shooter, power, aimX, aimY, wobble) {
+    function throwBall(shooter, power, aimX, aimY, wobble, flat) {
         const pos = spotPosition(shooter.spot, shooter);
-        const vel = shotVelocity(shooter.spot, power, aimX, aimY, wobble);
+        const vel = shotVelocity(shooter.spot, power, aimX, aimY, wobble, shooter, flat);
         const points = SPOTS[shooter.spot - 1].points;
         const ball = launchBall(shooter, pos, vel, points, false);
         // Double Ball: a second ball follows the same path a moment later
@@ -660,25 +805,37 @@ const Game = (function () {
     // Called by input.js when Space is released
     function shoot(power, aimX, aimY) {
         if (state.mode === 'playing' && PU.has(rival, 'freeze')) hud('showToast', 'Frozen by Time Freeze!', 'sabotage');
-        shootAs(player, power, aimX, aimY);
+        shootAs(activeShooter(), power, aimX, aimY);
     }
     // Called by input.js when Player 2 releases Enter (two-player)
     function shoot2(power, aimX, aimY) {
         if (state.twoPlayer) shootAs(rival, power, aimX, aimY);
     }
     function shootAs(shooter, power, aimX, aimY) {
+        if (state.horse) {
+            const block = HorseRef.shootBlock();            // null when the shot may go
+            if (block) {
+                if (state.mode === 'playing' && block === 'marker') hud('showToast', 'Step into the marker first', 'sabotage');
+                if (state.mode === 'playing' && block === 'cpu') hud('showToast', "It's the CPU's turn", 'sabotage');
+                return;
+            }
+        }
         if (!canShoot(shooter)) return;
         if (shooter === player && state.freeSpots) player.spot = inputSpot();
         // A release in the green zone always goes in (see surePower).
         // Nothing here is random: the same power and aim give the same throw.
-        const zone = greenZone(shooter, aimX, aimY);
+        const zone = greenZone(shooter, aimX, aimY);          // (greenZone turns the aim itself)
+        const real = aimFor(shooter, aimX, aimY); aimX = real[0]; aimY = real[1];
         if (zone && power >= zone.lo && power <= zone.hi) {
             // use the same rounded aim the zone was worked out for
             aimX = Math.round(aimX * 50) / 50;
             aimY = Math.round(aimY * 50) / 50;
             power = surePower(shooter, power, aimX, aimY, zone);
         }
-        throwBall(shooter, power, aimX, aimY, 0);
+        // HORSE: a floor call bounces only while F is held at the release (the
+        // green zone still shows the bounce window: that is the shot to make)
+        const flat = state.horse && shooter.call && shooter.call.type === 'floor' && !HorseRef.bounceArmed(shooter);
+        throwBall(shooter, power, aimX, aimY, 0, flat);
     }
 
     // ---------- The AI rival ----------
@@ -755,7 +912,7 @@ const Game = (function () {
                 power = aim.best + (Math.random() < 0.5 ? -off : off);
                 aimX = windAim + randomBetween(-0.4, 0.4);
             }
-            const scores = Physics.wouldScore(rival.hoop, pos, shotVelocity(rival.spot, power, aimX, 0, 0), test);
+            const scores = Physics.wouldScore(rival.hoop, pos, shotVelocity(rival.spot, power, aimX, 0, 0, rival), test);
             if (scores === wantMake) break;
         }
         throwBall(rival, power, aimX, 0, 0);
@@ -968,6 +1125,17 @@ const Game = (function () {
             rival.name = 'P2';
             state.home = Math.random() < 0.5 ? player : rival;
         }
+        // HORSE (horse.js): both shooters stand on one court and shoot at one hoop,
+        // taking turns. horse.js decides who is active and drives the CPU.
+        leaveHorse();
+        if (options.mode === 'horse') {
+            rival.hoop = player.hoop;
+            rival.ai = null;
+            player.name = options.opponent === 'cpu' ? 'You' : 'P1';
+            rival.name = options.opponent === 'cpu' ? 'CPU' : 'P2';
+            state.horse = { active: player };
+            useLayout('full', !!(state.court && state.court.look && state.court.look.outdoor));
+        }
         // the fan meter starts on the home team's side
         state.fans = (state.home === player ? 1 : -1) * SETTINGS.fans.start;
         for (const s of [player, rival]) { s.run = 0; s.crowdFire = false; }
@@ -1018,6 +1186,35 @@ const Game = (function () {
         showWind();
         hud('hideMenus');
         emit('start');
+        if (state.horse) HorseRef.begin(options);
+    }
+
+    // Undo HORSE's wiring (a race mode is starting, or the match was left)
+    const rivalOwnHoop = rival.hoop;
+    // The world's shape (arena.js) and what the ball bounces off (physics.js)
+    // change together: the full court for HORSE, the race courts otherwise.
+    function useLayout(name, outdoor) {
+        ArenaRef.set(name, outdoor);
+        Physics.setArena(name === 'full' ? { boxes: ArenaRef.boxes(), bounds: ArenaRef.current().bounds } : null);
+        hud('onLayoutChange');
+    }
+
+    function leaveHorse() {
+        useLayout('race', false);
+        if (!state.horse && rival.hoop === rivalOwnHoop) return;
+        state.horse = null;
+        rival.hoop = rivalOwnHoop;
+        for (const s of [player, rival]) { s.pos = null; s.call = null; s.walkVel = null; }
+        hud('hideHorse');
+    }
+
+    // HORSE is over: horse.js says who won (0 = you / P1, 1 = CPU / P2)
+    function endHorse(winnerIndex) {
+        state.mode = 'gameover';
+        state.result = winnerIndex === 0 ? 'win' : 'lose';
+        hud('updateEffects', []);
+        emit('gameover', { result: state.result });
+        hud('showGameOver');
     }
 
     function ballsInPlay() {
@@ -1036,8 +1233,13 @@ const Game = (function () {
 
         for (const ball of shooter.balls) {
             Physics.update(ball, dt);
-            // a ball that reaches the floor without scoring is a miss
-            if (!ball.resolved && (ball.touchedFloor || Physics.shotOver(ball))) ballMissed(ball);
+            // a ball that reaches the floor without scoring is a miss. In HORSE a ball
+            // may bounce off the floor once (floor-bounce shots): it is a miss at the
+            // second touch, or when it rolls to a stop or leaves the court.
+            const dead = state.options.mode === 'horse'
+                ? ball.floorTouches >= 2 || Physics.shotOver(ball)
+                : ball.touchedFloor || Physics.shotOver(ball);
+            if (!ball.resolved && dead) ballMissed(ball);
             if (Physics.shotOver(ball)) ball.dead = true;
         }
         shooter.balls = shooter.balls.filter((b) => !b.dead);
@@ -1088,7 +1290,7 @@ const Game = (function () {
     }
     function clearBalls() { player.balls = []; player.pending = []; player.queue = []; }
     // Leave the match and go back to the menus
-    function quit() { state.mode = 'menu'; player.balls = []; rival.balls = []; player.queue = []; rival.queue = []; hud('updateEffects', []); }
+    function quit() { state.mode = 'menu'; player.balls = []; rival.balls = []; player.queue = []; rival.queue = []; hud('updateEffects', []); leaveHorse(); }
     // Pause menu (menus.js): everything stops, clock, balls and rival, until resume()
     function pause() {
         if (state.mode !== 'playing') return false;
@@ -1151,11 +1353,16 @@ const Game = (function () {
         player.cooldown -= dt;
         rival.cooldown -= dt;
         if (state.freeSpots && player.spot !== inputSpot()) { player.spot = inputSpot(); showSpot(); }   // sandbox: A / D
-        updateHoop(player, dt);
-        updateHoop(rival, dt);
+        if (state.horse) {
+            updateHoop(activeShooter(), dt);        // one shared hoop: only the shooter's conditions move it
+        } else {
+            updateHoop(player, dt);
+            updateHoop(rival, dt);
+        }
         updateRival(dt);
         updateBalls(player, dt);
         updateBalls(rival, dt);
+        if (state.horse) HorseRef.update(dt);
 
         // meter speed for input.js: Steady Hands slows it, Fast Meter speeds it up
         if (typeof window !== 'undefined') {
@@ -1199,7 +1406,8 @@ const Game = (function () {
         state, player, rival, SPOTS, SETTINGS, TIERS, RIVALS, SEED_RANGE,
         start, shoot, shoot2, update, on,
         spotPosition, shotVelocity, makeWindow, tierFor, pointsFor, perfectAim, powerZone, aimZone, makeWindowFull, greenZone, zoneVisible, aimShake, lean, fanFavorite, heatTier, pullFans,
-        throwBall, applyCard, choosePick, opponentOf, setCourt, forcePick, clearBalls, quit, pause, resume, tutorialMoneySpot, seededRandom
+        groundHeight, releaseHeight, reachBracket, searchStep, LOB_BEHIND, aimFor,
+        throwBall, applyCard, choosePick, opponentOf, activeShooter, endHorse, windEstimate, HOOP_SWING, HOOP_SPEED, setCourt, forcePick, clearBalls, quit, pause, resume, tutorialMoneySpot, seededRandom
     };
     return api;
 })();

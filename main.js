@@ -21,6 +21,14 @@
 (function () {
     let last = performance.now();
 
+    // The full court's far hoop (HORSE): scenery, drawn turned around, never in the physics
+    let farHoop = null;
+    function farHoopFor(layout) {
+        if (!layout.farHoop) return null;
+        if (!farHoop) { farHoop = Physics.createHoop(layout.farHoop.base[0], layout.farHoop.base[2]); farHoop.facing = -1; }
+        return farHoop;
+    }
+
     // The balls waiting in each shooter's hands (drawn, but not in the physics yet)
     const playerHand = { pos: [0, 0, 0], spinAxis: [1, 0, 0], spinAngle: 0, mine: true };
     const rivalHand = { pos: [0, 0, 0], spinAxis: [1, 0, 0], spinAngle: 0 };
@@ -50,7 +58,8 @@
         if (index === 0) { aimX = ax; aimY = ay; } else { aim2X = ax; aim2Y = ay; }
         showCrosshair(index, playing ? cross : null);
         // the golden dot (where to aim) shows on Easy or with the Guide Line power-up
-        const help = getDifficultySettings().name === 'Easy' || PowerUps.has(shooter, 'guide');
+        // (not in HORSE: it would point at the plain aim during a bank or bounce call)
+        const help = (getDifficultySettings().name === 'Easy' || PowerUps.has(shooter, 'guide')) && !Game.state.horse;
         showAimDot(index, playing && help ? target : null);
     }
 
@@ -64,7 +73,7 @@
         }
     }
     Game.on(function (name, data) {
-        if (name === 'shoot' && data.shooter === Game.player) resetCrosshair(Game.player, 0);
+        if (name === 'shoot' && data.shooter === Game.activeShooter()) resetCrosshair(data.shooter, 0);
         if (name === 'shoot' && data.shooter === Game.rival && Game.state.twoPlayer) resetCrosshair(Game.rival, 1);
         if (name === 'start') {
             // start each match with the crosshairs in the middle of each view
@@ -88,8 +97,10 @@
         // itself always uses the exact aim at release.)
         const now = performance.now();
         const aimKey = aim[0].toFixed(2) + ',' + aim[1].toFixed(2);
+        // (a wall call's flights are long: its zone is worked out at most ~7 times a second)
+        const minGap = shooter.call && shooter.call.type === 'wall' ? 150 : 50;
         if (show && aimKey !== zoneAims[which]) {
-            if (now - zoneTimes[which] < 50) return;
+            if (now - zoneTimes[which] < minGap) return;
             zoneTimes[which] = now;
             zoneAims[which] = aimKey;
         }
@@ -139,14 +150,15 @@
         Camera.update(dt);
 
         const player = Game.player, rival = Game.rival, two = Game.state.twoPlayer;
+        const active = Game.activeShooter(), horse = !!Game.state.horse;      // HORSE: whoever's turn it is
         const aimStart = performance.now();
-        updateAim(player, 0);
+        updateAim(active, 0);
         if (two) updateAim(rival, 1); else { showCrosshair(1, null); showAimDot(1, null); }
         // Working out a green zone can take a few milliseconds. If the golden
         // dot already used up this frame's share (the wind changed), the zone
         // waits for the next frame, so one frame never does both.
         if (performance.now() - aimStart < ZONE_BUDGET_MS) {
-            updateZones(player, 0);
+            updateZones(active, 0);
             if (two) updateZones(rival, 1);
         }
 
@@ -162,12 +174,15 @@
         function viewOf(shooter, rig, rect) {
             return {
                 camera: rig, rect: rect, hoopX: shooter.hoop.base[0],
-                fog: PowerUps.has(shooter, 'fog'), blackout: PowerUps.has(shooter, 'blackout')
+                fog: PowerUps.has(shooter, 'fog'), blackout: PowerUps.has(shooter, 'blackout'),
+                mirror: horse && PowerUps.has(shooter, 'mirror')
             };
         }
         let views = two
             ? [viewOf(player, Camera.rigs[0], 'left'), viewOf(rival, Camera.rigs[1], 'right')]
-            : [viewOf(player, Camera.rigs[0], 'full'), { camera: Camera.rivalView(), rect: 'inset', hoopX: rival.hoop.base[0] }];
+            : horse
+                ? [viewOf(active, Camera.rigs[0], 'full')]                // HORSE: one court, no rival view
+                : [viewOf(player, Camera.rigs[0], 'full'), { camera: Camera.rivalView(), rect: 'inset', hoopX: rival.hoop.base[0] }];
         // an instant replay: full screen after the buzzer, or in the small view
         // during the game. Its view draws only the replay ball (view.balls).
         const replay = Replay.view();
@@ -179,7 +194,7 @@
 
         window.renderScene({
             balls: balls,
-            hoops: [player.hoop, rival.hoop],
+            hoops: horse ? [player.hoop].concat(farHoopFor(Arena.current()) ? [farHoopFor(Arena.current())] : []) : [player.hoop, rival.hoop],
             views: views,
             tint: Effects.getTint(),
             ballSkin: Cards.activeBall(),

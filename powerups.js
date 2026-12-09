@@ -66,7 +66,15 @@ const PowerUps = (function () {
         { id: 'slippery', name: 'Slippery Ball', side: 'sabotage', rarity: 'epic',      kind: 'time', amount: 15,
           text: "Opponent's ball bounces wildly off the rim for 15 seconds" },
         { id: 'blackout', name: 'Blackout',      side: 'sabotage', rarity: 'legendary', kind: 'time', amount: 10,
-          text: "Opponent's lights go out for 10 seconds, except a spotlight on the hoop" }
+          text: "Opponent's lights go out for 10 seconds, except a spotlight on the hoop" },
+        // HORSE-only conditions (horse.js): never drawn as cards (rarity 'horse'
+        // is in no odds row), called by the setter for one shot
+        { id: 'running',  name: 'On the Run',    side: 'sabotage', rarity: 'horse',     kind: 'shots', amount: 1,
+          text: 'Shoot while moving' },
+        { id: 'mirror',   name: 'Mirror',        side: 'sabotage', rarity: 'horse',     kind: 'shots', amount: 1,
+          text: 'Aim in a mirror' },
+        { id: 'inverted', name: 'Inverted',      side: 'sabotage', rarity: 'horse',     kind: 'shots', amount: 1,
+          text: 'Mouse left is right, up is down' }
     ];
 
     // ---------- Rarity odds (percent): common, rare, epic, legendary, mythic ----------

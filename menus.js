@@ -26,6 +26,7 @@ const Menus = (function () {
     $('btn-campaign').addEventListener('click', () => show('campaign'));
     $('btn-quick').addEventListener('click', () => show('quick'));
     $('btn-versus').addEventListener('click', () => show('versus'));
+    $('btn-horse').addEventListener('click', () => show('horse'));
     $('btn-cards').addEventListener('click', () => show('cards'));
     $('btn-player').addEventListener('click', () => { show('player'); fillPlayer(); });
     $('btn-boards').addEventListener('click', () => show('boards'));
@@ -35,7 +36,7 @@ const Menus = (function () {
     for (const b of document.querySelectorAll('.back-btn')) b.addEventListener('click', () => show('main'));
     $('btn-menu').addEventListener('click', () => {
         const mode = Game.state.options.mode;
-        show(mode === 'campaign' ? 'campaign' : mode === 'daily' ? 'daily' : 'main');
+        show(mode === 'campaign' ? 'campaign' : mode === 'daily' ? 'daily' : mode === 'horse' ? 'horse' : 'main');
     });
     $('btn-again').addEventListener('click', () => Game.start());
     // "Start" under the game restarts whatever is being played
@@ -143,6 +144,27 @@ const Menus = (function () {
             moneySpot: moneySpot(), moneySpot2: Number($('versus-money2').value) });
     });
 
+    // ---------- HORSE (horse.js) ----------
+    for (const court of Courts.LIST) $('horse-court').add(new Option(`${court.name} (${court.difficulty})`, court.id));
+    $('horse-play').addEventListener('click', () => {
+        Cards.previewBall = null;
+        document.activeElement.blur();
+        Game.start({ mode: 'horse', practice: true, opponent: $('horse-opponent').value, court: $('horse-court').value });
+    });
+    function showHorseResults() {
+        const m = Horse.match, names = [Game.player.name, Game.rival.name];
+        const winner = names[m.winner];
+        $('result-title').textContent = m.winner === 0 && m.opponent === 'cpu' ? 'You Win!' : winner + (winner === 'CPU' ? ' Wins' : ' Wins!');
+        $('result-score').textContent =
+            `${names[0]} ${Horse.lettersText(m.letters[0])}  |  ${names[1]} ${Horse.lettersText(m.letters[1])}  |  ` +
+            `${Game.player.made}/${Game.player.attempts} and ${Game.rival.made}/${Game.rival.attempts} shots`;
+        for (const id of ['result-stars', 'result-reward', 'result-beat', 'result-code']) $(id).textContent = '';
+        for (const id of ['result-cards', 'result-stats', 'result-boards']) $(id).innerHTML = '';
+        $('result-name').style.display = 'none';
+        $('btn-next').style.display = 'none';
+        show('result');
+    }
+
     // ---------- Campaign map ----------
     function stars(n) { return '★'.repeat(n) + '☆'.repeat(3 - n); }
 
@@ -182,6 +204,7 @@ const Menus = (function () {
     // A buzzer-beater or game-winner first gets an instant replay (replay.js);
     // the results come when it ends or is skipped.
     window.showGameOver = function () {
+        if (Game.state.options.mode === 'horse') { showHorseResults(); return; }       // no replays in HORSE
         if (!Replay.playFinal(showResults)) showResults();
     };
     function showResults() {

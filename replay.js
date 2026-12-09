@@ -73,6 +73,7 @@ const Replay = (function () {
             lastSmallAt = -99;
         }
         if (name === 'basket') {
+            if (s.options.mode === 'horse') return;        // no replays in HORSE (horse.js)
             const shooter = data.shooter, other = Game.opponentOf(shooter);
             // a lead change: remember it (a game-winner if it is the last one)
             if (shooter.score > other.score && shooter.score - data.points <= other.score) {
@@ -196,3 +197,5 @@ const Replay = (function () {
 
     return { record, update, view, playFinal, skip, active, SLOW };
 })();
+
+if (typeof module !== 'undefined') module.exports = Replay;

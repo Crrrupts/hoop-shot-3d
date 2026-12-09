@@ -19,6 +19,15 @@ const Camera = (function () {
     let orbitDirection = 1;             // which way it is swinging
     let orbitDragging = false;
 
+    // HORSE: the turn-start overview over the full court (arena.js says where).
+    // Dragging the mouse turns it around the court's centre; the wheel zooms.
+    let overviewYaw = 0;                // radians
+    let overviewZoom = 1;               // 0.6 .. 1.4 of the default distance
+    const OVERVIEW_ZOOM = [0.6, 1.4];
+    function horseOverview() {
+        return typeof Horse !== 'undefined' && Horse.active() && Horse.cameraMode() === 'overview';
+    }
+
     function mode() {
         return (typeof currentCamera !== 'undefined') ? currentCamera : 0;
     }
@@ -37,8 +46,22 @@ const Camera = (function () {
             const d = Math.hypot(dx, dz) || 1;
             return {
                 // far enough back to see the shooter's head, shoulders and arms
-                eye: [p[0] + dx / d * 3.5, 3.05, p[2] + dz / d * 3.5],
+                // (up on a step of the stands, the camera climbs with them)
+                eye: [p[0] + dx / d * 3.5, Game.releaseHeight(shooter) + 0.95, p[2] + dz / d * 3.5],
                 at: [rim[0], 2.45, rim[2]]
+            };
+        }
+
+        // High over the court at the start of a HORSE turn (see Arena.overview)
+        function overviewView() {
+            const base = Arena.overview();
+            if (!base) return shooterView();
+            const c = [0, 0, Arena.FULL.halfCourtZ];
+            const dx = (base.eye[0] - c[0]) * overviewZoom, dz = (base.eye[2] - c[2]) * overviewZoom;
+            const cs = Math.cos(overviewYaw), sn = Math.sin(overviewYaw);
+            return {
+                eye: [c[0] + dx * cs - dz * sn, base.eye[1] * overviewZoom, c[2] + dx * sn + dz * cs],
+                at: base.at.slice()
             };
         }
 
@@ -69,7 +92,9 @@ const Camera = (function () {
             const m = mode();
             // when the game is over the camera pulls back to the wide orbit view
             const over = Game.state.mode === 'gameover';
-            const target = m === 1 && !over ? followView() : m === 2 || over ? orbitView() : shooterView();
+            const target = over ? orbitView()
+                : horseOverview() && getShooter === rigs0Shooter ? overviewView()
+                : m === 1 ? followView() : m === 2 ? orbitView() : shooterView();
             const k = 1 - Math.exp(-SMOOTH * dt);
             for (let i = 0; i < 3; i++) {
                 rig.eye[i] += (target.eye[i] - rig.eye[i]) * k;
@@ -90,8 +115,9 @@ const Camera = (function () {
         return rig;
     }
 
+    const rigs0Shooter = () => Game.activeShooter();
     const rigs = [
-        makeRig(() => Game.player, () => ({ charging: charging, power: power })),
+        makeRig(rigs0Shooter, () => ({ charging: charging, power: power })),      // you (or whoever is up in HORSE)
         makeRig(() => Game.rival, () => ({ charging: charging2, power: power2 }))
     ];
 
@@ -114,18 +140,27 @@ const Camera = (function () {
         };
     }
 
-    // Mouse drag spins the orbit view (only while it is active)
+    // Mouse drag spins the orbit view (only while it is active) and turns the
+    // HORSE overview; the wheel zooms the overview.
     const canvas = document.getElementById('game-canvas');
     let lastX = 0;
     canvas.addEventListener('mousedown', (e) => {
-        if (mode() === 2) { orbitDragging = true; lastX = e.clientX; }
+        if (mode() === 2 || horseOverview()) { orbitDragging = true; lastX = e.clientX; }
     });
     window.addEventListener('mouseup', () => { orbitDragging = false; });
     window.addEventListener('mousemove', (e) => {
         if (!orbitDragging) return;
-        orbitAngle -= (e.clientX - lastX) * 0.01;
+        // under pointer lock (a match) clientX stands still: use the movement
+        const moved = document.pointerLockElement ? e.movementX : e.clientX - lastX;
         lastX = e.clientX;
+        if (horseOverview()) overviewYaw -= moved * 0.006;
+        else orbitAngle -= moved * 0.01;
     });
+    canvas.addEventListener('wheel', (e) => {
+        if (!horseOverview()) return;
+        e.preventDefault();
+        overviewZoom = Math.max(OVERVIEW_ZOOM[0], Math.min(OVERVIEW_ZOOM[1], overviewZoom + (e.deltaY > 0 ? 0.1 : -0.1)));
+    }, { passive: false });
 
     return { FOV, NEAR, FAR, rigs, update, rivalView };
 })();

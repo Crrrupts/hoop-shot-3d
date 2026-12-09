@@ -177,6 +177,7 @@ const Shooter = (function () {
     // bar. The AI rival has no bar, so it winds up over the last 0.7 seconds
     // before each of its shots.
     function chargeOf(shooter) {
+        if (typeof Horse !== 'undefined' && Horse.active()) return Horse.chargeOf(shooter);     // HORSE: whoever is up
         if (shooter === Game.player) return charging ? power / 100 : 0;
         if (Game.state.twoPlayer) return charging2 ? power2 / 100 : 0;
         if (!shooter.ai || Game.state.mode !== 'playing' || Game.state.practice) return 0;
@@ -192,7 +193,10 @@ const Shooter = (function () {
     // turns the shooter's +z toward their hoop
     function facing(shooter) {
         const spot = Game.spotPosition(shooter.spot, shooter), hoop = shooter.hoop.base;
-        return Math.atan2(hoop[0] - spot[0], hoop[2] - spot[2]);
+        const toHoop = Math.atan2(hoop[0] - spot[0], hoop[2] - spot[2]);
+        // HORSE Mirror: the shooter turns their back on the hoop and aims in the glass
+        const mirror = typeof Horse !== 'undefined' && typeof PowerUps !== 'undefined' && Horse.active() && PowerUps.has(shooter, 'mirror');
+        return mirror ? toHoop + Math.PI : toHoop;
     }
 
     // Where the ball in a shooter's hands is, in the world
@@ -200,7 +204,7 @@ const Shooter = (function () {
         const p = poseOf(shooter), spot = Game.spotPosition(shooter.spot, shooter), turn = facing(shooter);
         return [
             spot[0] + Math.sin(turn) * p.ball[2] + Math.cos(turn) * p.ball[0],
-            p.ball[1],
+            p.ball[1] + Game.groundHeight(shooter),         // HORSE: up on a step of the stands
             spot[2] + Math.cos(turn) * p.ball[2] - Math.sin(turn) * p.ball[0]
         ];
     }

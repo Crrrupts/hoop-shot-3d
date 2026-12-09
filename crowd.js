@@ -28,10 +28,14 @@ const Crowd = (function () {
         };
     }
 
-    // Place the fans for a court. x0..x1 is how wide the floor is (meters).
-    // hoopXs: nobody stands right behind a hoop, so the net stays easy to see.
-    // look.crowd says how many fans and how many bleacher rows (courts.js).
-    function build(look, x0, x1, hoopXs) {
+    // Place the fans for a court. layout is Arena.current(): the race layout
+    // puts them behind the baseline (x0..x1 wide, a gap behind each hoop in
+    // hoopXs so the nets stay easy to see); the full court puts them in the
+    // stands along both sidelines. look.crowd says how many fans and how many
+    // bleacher rows (courts.js).
+    function build(look, layout) {
+        if (layout.name === 'full') return buildFull(look, layout);
+        const x0 = layout.x0, x1 = layout.x1, hoopXs = layout.hoopXs;
         const rand = randomMaker(5);
         const count = look.crowd.fans;
         const rows = look.outdoor ? 1 : Math.max(1, Math.min(MAX_ROWS, look.crowd.rows || 3));
@@ -82,6 +86,45 @@ const Crowd = (function () {
                 x: xAt(Math.max(0, Math.min(1, seat)) * openLength),
                 y: look.outdoor ? 0 : STEP_HEIGHT * (row + 1),
                 z: look.outdoor ? -3.0 - rand() * 0.8 : FIRST_ROW_Z - STEP_DEPTH * row,
+                size: 0.75 + rand() * 0.2,
+                shirt: Math.floor(rand() * SHIRTS.length),
+                phase: rand() * 6.28,
+                speed: 2 + rand() * 2
+            });
+        }
+    }
+
+    // The full court: fans in both stands (indoors, on steps 3 and up, so the
+    // shooter can stand on the first two) or on the ground just outside the
+    // sidelines (outdoors). They face the court across x (fan.facing).
+    function buildFull(look, layout) {
+        const rand = randomMaker(5);
+        const count = look.crowd.fans;
+        const court = layout.court;
+        glow = look.crowd.kind === 'glow';
+        fans = [];
+        bleachers = layout.steps.map((s) => ({
+            center: [(s.min[0] + s.max[0]) / 2, (s.min[1] + s.max[1]) / 2, (s.min[2] + s.max[2]) / 2],
+            size: [s.max[0] - s.min[0], s.max[1] - s.min[1], s.max[2] - s.min[2]]
+        }));
+        const steps = layout.steps.filter((s) => s.max[1] >= 1.2 - 1e-9);    // step 3 and up
+        const length = court.z1 - court.z0;
+        for (let i = 0; i < count; i++) {
+            const side = i % 2 === 0 ? 1 : -1;
+            const along = court.z0 + 0.6 + (((i >> 1) + 0.5) / Math.ceil(count / 2) + (rand() - 0.5) * 0.02) * (length - 1.2);
+            let x, y;
+            if (steps.length) {
+                const mine = steps.filter((s) => s.side === side);
+                const s = mine[Math.floor(rand() * mine.length)];
+                x = (s.min[0] + s.max[0]) / 2;
+                y = s.max[1];
+            } else {
+                x = side * (court.x1 + 1.0 + (rand() - 0.5) * 0.6);
+                y = 0;
+            }
+            fans.push({
+                x: x, y: y, z: along,
+                facing: -side,                  // a card in the z-y plane, looking across the court
                 size: 0.75 + rand() * 0.2,
                 shirt: Math.floor(rand() * SHIRTS.length),
                 phase: rand() * 6.28,
