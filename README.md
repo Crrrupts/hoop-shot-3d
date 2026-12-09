@@ -21,6 +21,8 @@ Plain WebGL with our own GLSL shaders and MV.js (no 3D engine).
 ## Run
 Play online at https://crrrupts.github.io/hoop-shot-3d/, or open index.html with a local web server (e.g. VS Code Live Server).
 
+**Before pushing a change, run `node tools/stamp.js`.** GitHub Pages lets browsers keep files for up to 10 minutes, so a browser could mix a new index.html with an old style.css or game.js (it once showed the Multiplayer screen as one long row). The script tags every script and the style sheet in index.html with `?v=<date and time>`, so each push makes browsers fetch matching new files.
+
 ## Controls
 The game fills the browser window and keeps its 4:3 shape; Fullscreen is in Settings.
 

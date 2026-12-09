@@ -1656,17 +1656,18 @@ body.show-fps #frame-stats, #frame-stats.full { display: block; }
 .online-error { color: #ffb4a8 !important; max-width: 520px; }
 
 /* ---------- Multiplayer: co-op, local, online (menus.js) ---------- */
-/* four choices in a 2 x 2 grid */
-.mp-choices { display: grid; grid-template-columns: repeat(2, 290px); gap: 14px; margin: 12px 0 8px; }
+/* four tiles in a 2 x 2 grid: an icon, the name and one line about it */
+.mp-choices { display: grid; grid-template-columns: repeat(2, 236px); gap: 16px; margin: 14px 0 10px; }
 .screen button.mp-choice {
-    width: 290px;
-    min-height: 118px;
-    padding: 16px 14px;
+    position: relative;
+    width: 236px;
+    min-height: 176px;
+    padding: 18px 16px 16px;
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-    text-align: left;
+    align-items: center;
+    gap: 6px;
+    text-align: center;
     color: #fff;
     background: rgba(16, 24, 38, 0.92);
     border: 3px solid #fff;
@@ -1675,14 +1676,43 @@ body.show-fps #frame-stats, #frame-stats.full { display: block; }
     box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
     cursor: pointer;
 }
-.mp-choice b { font-size: 20px; }
-.mp-choice span { font-size: 13px; line-height: 1.35; color: #c9d4e3; }
-.mp-choice em { margin-top: auto; font-style: normal; font-size: 12px; font-weight: bold; color: #9fb0c8; }
+/* the icon sits in an orange disc, like a ball */
+.mp-icon {
+    width: 52px;
+    height: 52px;
+    padding: 12px;
+    margin-bottom: 4px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: #ef7d2d;
+    fill: none;
+    stroke: #fff;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.mp-icon .dot { fill: #fff; stroke: none; }
+.mp-choice b { font-size: 18px; }
+.mp-choice span { font-size: 13px; line-height: 1.4; color: #c9d4e3; max-width: 190px; }
+/* Coming soon: a small tag in the corner */
+.mp-choice .mp-soon {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    padding: 2px 8px;
+    font-style: normal;
+    font-size: 11px;
+    font-weight: bold;
+    color: #fff;
+    background: #3a465a;
+    border-radius: 10px;
+}
+.screen button.mp-choice:disabled .mp-icon { background: #3a465a; }
 .screen button.mp-choice:hover:not(:disabled) { border-color: #ef7d2d; background: rgba(30, 40, 60, 0.95); }
 .screen button.mp-choice:active:not(:disabled) { transform: translateY(3px); box-shadow: none; }
 .screen button.mp-choice:focus-visible { outline: 3px solid #ffd34d; outline-offset: 3px; }
 /* not ready yet: greyed out */
-.screen button.mp-choice:disabled { opacity: 0.45; cursor: not-allowed; border-color: #6b7a92; box-shadow: none; }
+.screen button.mp-choice:disabled { opacity: 0.55; cursor: not-allowed; border-color: #6b7a92; box-shadow: none; }
 
 /* ---------- Online multiplayer: Find a match (menus.js) ---------- */
 .mm-box {
