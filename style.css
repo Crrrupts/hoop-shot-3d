@@ -1656,10 +1656,11 @@ body.show-fps #frame-stats, #frame-stats.full { display: block; }
 .online-error { color: #ffb4a8 !important; max-width: 520px; }
 
 /* ---------- Multiplayer: co-op, local, online (menus.js) ---------- */
-.mp-choices { display: flex; gap: 16px; margin: 14px 0 10px; }
+/* four choices in a 2 x 2 grid */
+.mp-choices { display: grid; grid-template-columns: repeat(2, 290px); gap: 14px; margin: 12px 0 8px; }
 .screen button.mp-choice {
-    width: 210px;
-    min-height: 150px;
+    width: 290px;
+    min-height: 118px;
     padding: 16px 14px;
     display: flex;
     flex-direction: column;
