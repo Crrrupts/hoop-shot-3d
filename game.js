@@ -93,7 +93,8 @@ const Game = (function () {
         ball: 1,                    // points for a make
         moneyBall: 2,               // ...for a money ball, or any ball of the money rack
         meterSpeed: 1.1,            // the power meter fills this much faster than normal
-        sway: 6,                    // the crosshair sways this many pixels each way
+        sway: 6,                    // the crosshair sways this many pixels each way...
+        swaySpeed: 0.5,             // ...at this speed (times the speed of a shake: a slower, smoother drift)
         spots: [
             { angle: -75, dist: 6.3, points: 1 },  // rack 1 left corner
             { angle: -40, dist: 6.3, points: 1 },  // rack 2 left wing
@@ -490,8 +491,12 @@ const Game = (function () {
     // crosshair is drawn, so nothing about a shot is left to chance.
     function aimShake(shooter) {
         const pixels = 16 * PU.power(shooter, 'shaky') + 12 * PU.power(shooter, 'quake') + slipFor(shooter) * 250;
-        const sway = state.contest && shooter === player && !state.contestAI ? CONTEST.sway : 0;     // the contest: shooting from deep
-        return pixels * (shooter === player ? gear().wobbleScale : 1) + sway;
+        return pixels * (shooter === player ? gear().wobbleScale : 1);
+    }
+    // The 3-Point Contest: the crosshair also sways slowly while you shoot from
+    // deep (pixels; main.js moves it at CONTEST.swaySpeed). Not on an AI turn.
+    function aimSway(shooter) {
+        return state.contest && shooter === player && !state.contestAI ? CONTEST.sway : 0;
     }
 
     // How fast a shooter's power meter fills, times normal (input.js reads it
@@ -1851,7 +1856,7 @@ const Game = (function () {
     const api = {
         state, player, rival, SPOTS, CONTEST, SETTINGS, TIERS, RIVALS, SEED_RANGE,
         start, shoot, shoot2, update, on,
-        spotPosition, shotVelocity, makeWindow, tierFor, pointsFor, perfectAim, powerZone, aimZone, makeWindowFull, greenZone, zoneVisible, aimShake, lean, fanFavorite, heatTier, pullFans,
+        spotPosition, shotVelocity, makeWindow, tierFor, pointsFor, perfectAim, powerZone, aimZone, makeWindowFull, greenZone, zoneVisible, aimShake, aimSway, lean, fanFavorite, heatTier, pullFans,
         throwBall, applyCard, choosePick, opponentOf, setCourt, forcePick, clearBalls, quit, pause, resume, tutorialMoneySpot, seededRandom,
         timeLeftFor, clockRunning, canShoot, windFor, slipFor, stormFor, viewLooks, meterSpeed, meterBands, meterMods,
         rerollPick, useModifier, hasMod, makeAllPermanent, spotList, contestDone

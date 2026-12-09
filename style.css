@@ -102,14 +102,6 @@ body {
     background: #3498db;
 }
 
-#controls-bar {
-    margin-top: 8px;
-    width: 800px;
-    display: flex;
-    justify-content: center;
-    gap: 20px;
-    align-items: center;
-}
 
 /* Full screen menu overlay */
 #menu-overlay {
@@ -1433,3 +1425,191 @@ body.replaying-small #rival-view-label { display: none; }
 @media (prefers-reduced-motion: reduce) {
     #screen-champion.won #champ-rays, #champ-trophy, #champ-name, #champ-podium .step { animation: none; }
 }
+
+/* ---------- Settings (settings.js) ----------
+   The Menu basketball sits in the top-right corner of the menus; the
+   settings card matches the home screen's buttons: navy, a white edge and
+   orange for anything you can move. */
+#settings-btn {
+    display: none;
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    width: 64px;
+    height: 64px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: none;
+    cursor: pointer;
+    z-index: 12;
+    filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35));
+    transition: transform 0.25s ease;
+}
+#settings-btn svg { width: 100%; height: 100%; display: block; }
+#settings-btn .leather { fill: #e8772e; }
+#settings-btn .seam { fill: none; stroke: #2b1608; stroke-width: 1.8; stroke-linecap: round; }
+#settings-btn .rim { fill: none; stroke: #fff; stroke-width: 3; }
+#settings-btn .label {
+    font: 800 15px system-ui, 'Segoe UI', sans-serif;
+    fill: #fff;
+    stroke: #2b1608;
+    stroke-width: 4px;
+    stroke-linejoin: round;
+    paint-order: stroke;
+    text-anchor: middle;
+}
+/* the ball spins a little on hover; the word stays readable */
+#settings-btn:hover { transform: rotate(-12deg) scale(1.06); }
+#settings-btn:active { transform: rotate(-12deg) translateY(3px); filter: none; }
+#settings-btn:focus-visible { outline: 3px solid #ffd34d; outline-offset: 3px; }
+
+#settings-overlay {
+    display: none;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 800px;
+    height: 600px;
+    background: rgba(8, 12, 20, 0.78);
+    justify-content: center;
+    align-items: center;
+    z-index: 13;
+    color: #fff;
+    font-family: system-ui, 'Segoe UI', sans-serif;
+}
+.settings-card {
+    width: 740px;
+    max-height: 576px;
+    overflow-y: auto;
+    padding: 10px 24px 14px;
+    background: rgba(16, 24, 38, 0.97);
+    border: 3px solid #fff;
+    border-radius: 22px;
+    box-shadow: 0 5px 0 rgba(0, 0, 0, 0.4);
+}
+.settings-card h2 { margin: 0 0 2px; font-size: 24px; text-align: center; }
+.settings-card section { padding: 4px 0 3px; border-top: 1px solid rgba(255, 255, 255, 0.14); }
+.settings-cols { display: grid; grid-template-columns: 450px 1fr; gap: 26px; align-items: start; }
+/* Controls: a list of keys beside the settings */
+.settings-keys { border-top: 1px solid rgba(255, 255, 255, 0.14); }
+.settings-keys h4 { margin: 8px 0 2px; font-size: 13px; color: #e6ecf5; }
+.settings-keys dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; font-size: 13px; }
+.settings-keys dt { color: #9fb0c8; }
+.settings-keys dd { margin: 0; color: #e6ecf5; }
+.settings-keys kbd {
+    display: inline-block;
+    min-width: 14px;
+    padding: 0 5px;
+    font: 600 12px system-ui, 'Segoe UI', sans-serif;
+    text-align: center;
+    color: #fff;
+    background: #1f2d44;
+    border: 1px solid #6b7a92;
+    border-bottom-width: 3px;
+    border-radius: 5px;
+}
+.settings-card h3 { margin: 1px 0 2px; font-size: 15px; color: #ef7d2d; }
+.set-row {
+    display: grid;
+    grid-template-columns: 130px 1fr 62px;
+    align-items: center;
+    gap: 10px;
+    min-height: 26px;
+    font-size: 14px;
+}
+.set-row > :first-child { color: #e6ecf5; }
+.set-row output { text-align: right; font-variant-numeric: tabular-nums; color: #c9d4e3; }
+.set-row input[type="range"] { width: 100%; accent-color: #ef7d2d; cursor: pointer; }
+.set-row input[type="range"]:disabled { cursor: not-allowed; opacity: 0.45; }
+.set-row select, .set-row button {
+    grid-column: 2 / 4;
+    justify-self: start;
+    font: inherit;
+    padding: 3px 12px;
+    color: #fff;
+    background: #1f2d44;
+    border: 2px solid #c9d4e3;
+    border-radius: 14px;
+    cursor: pointer;
+}
+.set-row select:hover, .set-row button:hover { border-color: #ef7d2d; }
+.set-row.off { opacity: 0.45; }
+.set-note { margin: 0 0 3px 140px; font-size: 12px; color: #9fb0c8; line-height: 1.3; }
+.set-note:empty { display: none; }
+
+/* on/off switches */
+input.switch {
+    grid-column: 2 / 4;
+    justify-self: start;
+    appearance: none;
+    -webkit-appearance: none;
+    position: relative;
+    width: 42px;
+    height: 22px;
+    margin: 0;
+    border-radius: 11px;
+    background: #3a465a;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+input.switch::after {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    transition: left 0.15s;
+}
+input.switch:checked { background: #ef7d2d; }
+input.switch:checked::after { left: 23px; }
+.settings-card :focus-visible { outline: 2px solid #ffd34d; outline-offset: 2px; }
+
+.settings-buttons { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.settings-buttons button {
+    font: inherit;
+    font-size: 14px;
+    padding: 5px 14px;
+    color: #c9d4e3;
+    background: none;
+    border: 2px solid rgba(201, 212, 227, 0.5);
+    border-radius: 16px;
+    cursor: pointer;
+}
+.settings-buttons button.big {
+    font-size: 17px;
+    font-weight: bold;
+    padding: 6px 30px;
+    color: #fff;
+    background: #ef7d2d;
+    border-color: #fff;
+}
+.settings-buttons button:hover { border-color: #ef7d2d; color: #fff; }
+.settings-buttons button.big:hover { background: #f5903f; }
+
+/* the FPS counter (Show FPS in Settings; ?stats in the address shows more) */
+#frame-stats { display: none; }
+body.show-fps #frame-stats, #frame-stats.full { display: block; }
+
+@media (prefers-reduced-motion: reduce) {
+    #settings-btn, input.switch, input.switch::after { transition: none; }
+}
+
+/* 3-Point Contest setup: a row for each person (name and money rack) */
+#threes-roster { display: flex; flex-direction: column; gap: 5px; margin: 6px 0 4px; }
+.roster-row { display: grid; grid-template-columns: 84px 1fr 210px; gap: 8px; align-items: center; }
+.roster-who { margin: 0 !important; font-size: 14px; color: #c9d4e3; }
+.roster-row input[type="text"] {
+    font: inherit;
+    font-size: 14px;
+    padding: 3px 8px;
+    color: #fff;
+    background: #1f2d44;
+    border: 2px solid #6b7a92;
+    border-radius: 8px;
+}
+.roster-row input[type="text"]:focus { border-color: #ef7d2d; outline: none; }
+.roster-row select { font-size: 13px; }

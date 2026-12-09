@@ -1,6 +1,6 @@
 // tournament.js — the 3-Point Contest minigame as a contest of 6 shooters.
 //
-// You (or you and a friend, taking turns) and AI contestants make 6. In round
+// 1 to 6 people (taking turns on one computer) and AI contestants make 6. In round
 // 1 everyone shoots one round (game.js plays each turn: 5 racks of 5 balls,
 // see CONTEST there). The top 3 go to the final; the bottom 3 are out. In the
 // final the 3 shoot again, the round-1 leader last, and the best final score
@@ -55,17 +55,32 @@ const Tournament = (function () {
         }
         return out;
     }
+    // The people's names as typed: trimmed, at most NAME_LENGTH letters, "Player 2"
+    // for a blank one, and never the same name twice ("Sam", "Sam 2")
+    const NAME_LENGTH = 12;
+    function playerNames(typed) {
+        const out = [];
+        typed.forEach((name, i) => {
+            let base = String(name || '').trim().split(/ +/).join(' ').slice(0, NAME_LENGTH) || 'Player ' + (i + 1);
+            let unique = base, n = 2;
+            while (out.some((o) => o.toLowerCase() === unique.toLowerCase())) unique = base.slice(0, NAME_LENGTH - 2) + ' ' + n++;
+            out.push(unique);
+        });
+        return out;
+    }
+
     function rollTier(random, odds) {
         const r = random();
         return r < odds.cold ? 'cold' : r < odds.cold + odds.good ? 'good' : 'great';
     }
 
     // ---------- A new contest ----------
-    // options: { humans: [{ name, moneyRack }], difficulty: 'Easy' | 'Medium' | 'Hard', court, random }
+    // options: { humans: [{ name, moneyRack }] (0-6 people), difficulty: 'Easy' | 'Medium' | 'Hard', court, random }
     function create(options) {
         const random = options.random || Math.random;
         const odds = FIELD_ODDS[options.difficulty] || FIELD_ODDS.Medium;
-        const humans = (options.humans || [{ name: 'You', moneyRack: 5 }]).slice(0, SIZE - 1);
+        const humans = (options.humans || [{ name: 'You', moneyRack: 5 }]).slice(0, SIZE);       // AI shooters fill the open places
+        const humanNames = playerNames(humans.map((h) => h.name));
         const aiCount = SIZE - humans.length;
         // the field: rolled kinds, but always at least one cold shooter and one sharpshooter
         const tiers = [];
@@ -74,9 +89,11 @@ const Tournament = (function () {
             if (tiers.indexOf('cold') < 0) tiers[tiers.indexOf('good') >= 0 ? tiers.indexOf('good') : 0] = 'cold';
             if (tiers.indexOf('great') < 0) tiers[tiers.lastIndexOf('good') >= 0 ? tiers.lastIndexOf('good') : aiCount - 1] = 'great';
         }
-        const names = shuffle(random, NAMES), shirts = shuffle(random, SHIRTS);
+        // (an AI shooter never has the name a person typed)
+        const names = shuffle(random, NAMES.filter((n) => !humanNames.some((h) => h.toLowerCase() === n.toLowerCase())));
+        const shirts = shuffle(random, SHIRTS);
         const contestants = humans.map((h, i) => ({
-            id: 'h' + i, name: h.name, human: true, moneyRack: h.moneyRack || 5,
+            id: 'h' + i, name: humanNames[i], human: true, moneyRack: h.moneyRack || 5,
             scores: [null, null], makes: [null, null], racks: [null, null], coin: random()
         }));
         tiers.forEach((tier, i) => {
@@ -188,8 +205,8 @@ const Tournament = (function () {
     }
 
     const logic = {
-        SIZE, FINALISTS, ROUNDS, RACKS, PER_RACK, BALLS, CLOCK, BALL_TIME, MOVE_TIME, TIERS, FIELD_ODDS, NAMES,
-        create, current, roundOver, ballValue, scoreOf, aiPlan, chanceFor, simulate, record, standings, tiedWith, finishRound, places
+        SIZE, FINALISTS, ROUNDS, RACKS, PER_RACK, BALLS, CLOCK, BALL_TIME, MOVE_TIME, TIERS, FIELD_ODDS, NAMES, NAME_LENGTH,
+        playerNames, create, current, roundOver, ballValue, scoreOf, aiPlan, chanceFor, simulate, record, standings, tiedWith, finishRound, places
     };
     if (typeof document === 'undefined') return logic;
 
@@ -305,7 +322,8 @@ const Tournament = (function () {
         watching = null;
         lastNote = `${c.name} scored ${result.score} (${result.made}/25).`;
         if (c.human && oneHuman()) {
-            const board = Leaderboards.add(Leaderboards.threesKey(t.court, t.difficulty), result.score);
+            // (under the name typed for the contest, or your saved name for "You")
+            const board = Leaderboards.add(Leaderboards.threesKey(t.court, t.difficulty), result.score, c.name === 'You' ? null : c.name);
             if (board) lastNote += board.rank === 1 ? ' New contest high score!' : ` Top 10 contest score (#${board.rank})!`;
         }
         setTimeout(showStandings, 900);       // a moment to see the last ball land

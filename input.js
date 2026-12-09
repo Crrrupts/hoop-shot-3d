@@ -286,8 +286,9 @@ document.addEventListener('mousemove', (e) => {
         if (typeof Game === 'undefined' || Game.state.mode !== 'playing') return;
         // Skip any single jump no hand could make (a browser glitch).
         if (Math.abs(e.movementX) > MAX_JUMP || Math.abs(e.movementY) > MAX_JUMP) return;
-        // Reverse turns the mouse around; Slow Motion makes it slower
-        const move = aimMove(0);
+        // Reverse turns the mouse around; Slow Motion makes it slower; the
+        // Mouse sensitivity setting scales it (settings.js)
+        const move = aimMove(0) * (typeof Settings !== 'undefined' ? Settings.get('sensitivity') / 100 : 1);
         crosshairs[0].x += e.movementX / scale * move;
         crosshairs[0].y += e.movementY / scale * move;
     } else {

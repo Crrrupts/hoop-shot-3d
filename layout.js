@@ -23,7 +23,7 @@ const Layout = (function () {
     function fit() {
         // the room the stage may use: the window, minus the controls bar and a small margin
         const roomW = window.innerWidth - 16;
-        const roomH = window.innerHeight - controls.offsetHeight - 28;
+        const roomH = window.innerHeight - (controls ? controls.offsetHeight : 0) - 28;
         scale = Math.max(0.4, Math.min(roomW / WIDTH, roomH / HEIGHT));
         stage.style.transform = `scale(${scale})`;
         holder.style.width = Math.round(WIDTH * scale) + 'px';
@@ -39,7 +39,7 @@ const Layout = (function () {
     document.addEventListener('fullscreenchange', fit);
     fit();
 
-    // Fullscreen button (the browser may refuse, for example inside a preview frame)
+    // Fullscreen button, in Settings (the browser may refuse, for example inside a preview frame)
     document.getElementById('fullscreen-btn').addEventListener('click', (e) => {
         e.target.blur();                        // keep Space for shooting
         if (document.fullscreenElement) document.exitFullscreen();
@@ -50,7 +50,7 @@ const Layout = (function () {
         }
     });
     document.addEventListener('fullscreenchange', () => {
-        document.getElementById('fullscreen-btn').textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
+        document.getElementById('fullscreen-btn').textContent = document.fullscreenElement ? 'Turn off' : 'Turn on';
     });
 
     return {

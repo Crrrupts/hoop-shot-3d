@@ -272,7 +272,7 @@ const Effects = (function () {
         update, dots, ballTrails, timeScale, intense,
         getHype: function () { return hype; },
         getCheer: function () { return cheer; },
-        getShake: function () { return shake; },
+        getShake: function () { return typeof Settings === 'undefined' || Settings.get('shake') ? shake : 0; },     // (the Screen shake setting)
         // multiplies the picture's colors: white normally, red-orange in Inferno
         getTint: function () {
             // Neon Arcade boss: the lights flicker in the last minute

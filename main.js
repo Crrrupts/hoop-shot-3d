@@ -43,9 +43,12 @@
         const target = aimTarget(shooter, index), spot = crosshairs[index];
         // Auto Aim power-up: the crosshair sits on the perfect aim
         if (playing && PowerUps.has(shooter, 'autoaim')) moveCrosshair(index, target.x, target.y);
-        // Shaky Hands and rain make the crosshair shake. The aim is exactly where it is drawn.
+        // Shaky Hands and rain make the crosshair shake; in the 3-Point Contest it
+        // also sways, more slowly. The aim is exactly where it is drawn.
         const shake = playing ? Game.aimShake(shooter) : 0, t = performance.now() / 1000;
-        const cross = { x: spot.x + shake * Math.sin(t * 9.1 + index), y: spot.y + shake * Math.cos(t * 7.3 + index) };
+        const sway = playing ? Game.aimSway(shooter) : 0, s = t * Game.CONTEST.swaySpeed;
+        const cross = { x: spot.x + shake * Math.sin(t * 9.1 + index) + sway * Math.sin(s * 9.1 + index),
+                        y: spot.y + shake * Math.cos(t * 7.3 + index) + sway * Math.cos(s * 7.3 + index) };
         const clamp = (v) => Math.max(-1, Math.min(1, v));
         const ax = clamp((cross.x - target.rimX) / AIM_PIXELS);
         const ay = clamp(-(cross.y - target.y) / AIM_PIXELS);       // up on the screen = a higher arc
@@ -155,14 +158,16 @@
 
     const ZONE_BUDGET_MS = 3;
 
-    // ---------- Frame stats (add ?stats to the page address) ----------
-    // Shows frames per second, the slowest frame in the last second, and how
-    // long the game's own code took per frame. For checking speed on a laptop.
-    const statsBox = /[?&]stats/.test(location.search) ? document.createElement('div') : null;
-    if (statsBox) {
-        statsBox.id = 'frame-stats';
-        document.body.appendChild(statsBox);
-    }
+    // ---------- Frame stats ----------
+    // The Show FPS setting shows frames per second in the corner. Adding
+    // ?stats to the page address shows more: the slowest frame in the last
+    // second and how long the game's own code took per frame (for checking
+    // speed on a laptop).
+    const fullStats = /[?&]stats/.test(location.search);
+    const statsBox = document.createElement('div');
+    statsBox.id = 'frame-stats';
+    if (fullStats) statsBox.className = 'full';
+    document.body.appendChild(statsBox);
     const stats = { frames: 0, worstGap: 0, codeTotal: 0, worstCode: 0, since: performance.now() };
     function recordStats(gap, code) {
         stats.frames++;
@@ -171,7 +176,7 @@
         stats.worstCode = Math.max(stats.worstCode, code);
         const now = performance.now();
         if (now - stats.since < 1000) return;
-        statsBox.textContent = `${stats.frames} fps | slowest frame ${stats.worstGap.toFixed(0)} ms | ` +
+        statsBox.textContent = !fullStats ? `${stats.frames} fps` : `${stats.frames} fps | slowest frame ${stats.worstGap.toFixed(0)} ms | ` +
             `game code ${(stats.codeTotal / stats.frames).toFixed(1)} ms avg, ${stats.worstCode.toFixed(1)} ms max | ` +
             `${Crowd.getFans().length} fans | ${Math.round(window.rendererStats() / stats.frames)} objects drawn per frame`;
         Object.assign(stats, { frames: 0, worstGap: 0, codeTotal: 0, worstCode: 0, since: now });
@@ -253,7 +258,7 @@
             ballSkin: Cards.activeBall(),
             state: Game.state
         });
-        if (statsBox) recordStats(gap, performance.now() - codeStart);
+        recordStats(gap, performance.now() - codeStart);
         requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);

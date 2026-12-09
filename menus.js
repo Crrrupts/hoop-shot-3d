@@ -40,8 +40,6 @@ const Menus = (function () {
         show(mode === 'campaign' ? 'campaign' : mode === 'daily' ? 'daily' : 'main');
     });
     $('btn-again').addEventListener('click', () => Game.start());
-    // "Start" under the game restarts whatever is being played
-    $('start-btn').addEventListener('click', () => { Game.start(); $('start-btn').blur(); });
 
     // ---------- Your player: skin tone and hair style ----------
     // The choice is saved with your progress (cards.js) and used by shooter.js.
@@ -102,24 +100,7 @@ const Menus = (function () {
         g.beginPath(); g.arc(cx - 12, cy + 2, 3, 0, 2 * Math.PI); g.arc(cx + 12, cy + 2, 3, 0, 2 * Math.PI); g.fill();
     }
 
-    // ---------- Sound on / off ----------
-    $('sound-toggle').checked = Cards.getSave().sound !== false;
-    GameAudio.setMuted(!$('sound-toggle').checked);
-    $('sound-toggle').addEventListener('change', (e) => {
-        Cards.getSave().sound = e.target.checked;
-        Cards.store();
-        GameAudio.setMuted(!e.target.checked);
-        e.target.blur();                                            // keep Space for shooting
-    });
-    // Music on / off (background music, if the team has added the files)
-    $('music-toggle').checked = Cards.getSave().music !== false;
-    GameAudio.setMusicOn($('music-toggle').checked);
-    $('music-toggle').addEventListener('change', (e) => {
-        Cards.getSave().music = e.target.checked;
-        Cards.store();
-        GameAudio.setMusicOn(e.target.checked);
-        e.target.blur();
-    });
+    // (Sound and music volume are in Settings: settings.js)
 
     // ---------- Money spot ----------
     // Before a game each player picks one spot where their makes count double.
@@ -155,27 +136,64 @@ const Menus = (function () {
     });
 
     // ---------- Minigames: the 3-Point Contest ----------
-    // A contest of 6 shooters (tournament.js): you against 5 AI shooters, or
-    // two people taking turns against 4. Each person picks a money rack
-    // (every ball there is worth 2).
+    // A contest of 6 shooters (tournament.js): 1 to 6 people taking turns on
+    // this computer, and AI shooters in the open places. Each person types a
+    // name and picks a money rack (every ball there is worth 2). The names
+    // and racks are remembered for next time.
     const RACK_NAMES = ['1: left corner', '2: left wing', '3: top', '4: right wing', '5: right corner'];
-    for (const select of [$('threes-money1'), $('threes-money2')]) {
-        RACK_NAMES.forEach((name, i) => select.add(new Option(name, i + 1)));
-        select.value = 5;
+    const MAX_PEOPLE = Tournament.SIZE;
+    for (let n = 1; n <= MAX_PEOPLE; n++) {
+        const ai = MAX_PEOPLE - n;
+        $('threes-players').add(new Option(n === 1 ? 'Just me, against 5 AI shooters'
+            : `${n} players, ` + (ai ? `against ${ai} AI shooter${ai > 1 ? 's' : ''}` : 'no AI shooters'), n));
+    }
+    const lastContest = Cards.getSave().contest || {};
+    $('threes-players').value = lastContest.people || 1;
+    const roster = [];          // one row per person: { row, name, rack }
+    for (let i = 0; i < MAX_PEOPLE; i++) {
+        const row = document.createElement('div');
+        row.className = 'roster-row';
+        const label = document.createElement('label');
+        label.htmlFor = 'threes-name' + i;
+        label.className = 'roster-who';
+        const name = document.createElement('input');
+        name.type = 'text';
+        name.id = 'threes-name' + i;
+        name.maxLength = Tournament.NAME_LENGTH;
+        name.autocomplete = 'off';
+        name.spellcheck = false;
+        name.value = (lastContest.names || [])[i] || '';
+        // While typing a name, keys must not shoot, restart (R) or change the camera (C)
+        for (const type of ['keydown', 'keyup']) name.addEventListener(type, (e) => e.stopPropagation());
+        const rack = document.createElement('select');
+        rack.setAttribute('aria-label', `Player ${i + 1}'s money rack`);
+        RACK_NAMES.forEach((r, k) => rack.add(new Option('Money rack ' + r, k + 1)));
+        rack.value = (lastContest.racks || [])[i] || (i === 0 ? Cards.getSave().moneySpot || 5 : 5);
+        row.append(label, name, rack);
+        $('threes-roster').appendChild(row);
+        roster.push({ row, label, name, rack });
     }
     for (const court of Courts.LIST) $('threes-court').add(new Option(`${court.name} (${court.difficulty})`, court.id));
+    // Show a row for each person playing
     function showThreesPlayers() {
-        const two = $('threes-players').value === '2';
-        $('threes-money2-row').style.display = two ? '' : 'none';
-        $('threes-money1-label').textContent = two ? "Player 1's money rack" : 'Money rack';
+        const people = Number($('threes-players').value);
+        roster.forEach((r, i) => {
+            r.row.style.display = i < people ? '' : 'none';
+            r.label.textContent = people === 1 ? 'Your name' : `Player ${i + 1}`;
+            r.name.placeholder = people === 1 ? (Leaderboards.getName() || 'You') : `Player ${i + 1}`;
+        });
     }
     $('threes-players').addEventListener('change', showThreesPlayers);
     showThreesPlayers();
     $('threes-play').addEventListener('click', () => {
-        const two = $('threes-players').value === '2';
-        const humans = two
-            ? [{ name: 'Player 1', moneyRack: Number($('threes-money1').value) }, { name: 'Player 2', moneyRack: Number($('threes-money2').value) }]
-            : [{ name: Leaderboards.getName() || 'You', moneyRack: Number($('threes-money1').value) }];
+        const people = Number($('threes-players').value);
+        const humans = roster.slice(0, people).map((r, i) => ({
+            // a blank name: your saved name (or "You") alone, "Player 2" and so on with friends
+            name: r.name.value.trim() || (people === 1 ? Leaderboards.getName() || 'You' : `Player ${i + 1}`),
+            moneyRack: Number(r.rack.value)
+        }));
+        Cards.getSave().contest = { people: people, names: roster.map((r) => r.name.value.trim()), racks: roster.map((r) => Number(r.rack.value)) };
+        Cards.store();
         Tournament.begin({ humans: humans, court: $('threes-court').value, difficulty: difficultyName() });
     });
     function difficultyName() { return typeof getDifficultySettings === 'function' ? getDifficultySettings().name : 'Medium'; }

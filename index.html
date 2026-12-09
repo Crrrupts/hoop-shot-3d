@@ -118,10 +118,97 @@
         <h2>Paused</h2>
         <button id="pause-resume" class="big">Resume</button>
         <button id="pause-restart">Restart</button>
+        <button id="pause-settings">Settings</button>
         <button id="pause-quit">Quit to Main Menu</button>
         <p class="small">Esc or P to resume</p>
     </div>
 
+    <!-- Settings: the Menu basketball (top right, on the menus) or Settings in the pause menu (settings.js) -->
+    <button id="settings-btn" aria-label="Menu: settings and controls" title="Settings and controls">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="32" cy="32" r="29" class="leather"/>
+            <path d="M3 32 H61 M32 3 V61 M12 11 C22 20 22 44 12 53 M52 11 C42 20 42 44 52 53" class="seam"/>
+            <circle cx="32" cy="32" r="29" class="rim"/>
+            <text x="32" y="37" class="label">Menu</text>
+        </svg>
+    </button>
+    <div id="settings-overlay" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="settings-card">
+            <h2 id="settings-title">Settings</h2>
+            <div class="settings-cols">
+            <div class="settings-main">
+            <section>
+                <h3>Sound</h3>
+                <label class="set-row" for="set-music"><span>Music</span>
+                    <input type="range" id="set-music" data-setting="music" min="0" max="100" step="5"><output data-shows="music"></output></label>
+                <label class="set-row" for="set-sound"><span>Sound effects</span>
+                    <input type="range" id="set-sound" data-setting="sound" min="0" max="100" step="5"><output data-shows="sound"></output></label>
+            </section>
+
+            <section>
+                <h3>Game</h3>
+                <div class="set-row"><label for="difficulty-slider">Difficulty</label>
+                    <input type="range" id="difficulty-slider" min="1" max="3" value="2" aria-valuetext="Medium"><output id="diff-label">Medium</output></div>
+                <p class="set-note" id="set-diff-note"></p>
+                <label class="set-row" for="set-sensitivity"><span>Mouse sensitivity</span>
+                    <input type="range" id="set-sensitivity" data-setting="sensitivity" min="25" max="200" step="5"><output data-shows="sensitivity"></output></label>
+                <label class="set-row" for="set-camera"><span>Starting camera</span>
+                    <select id="set-camera" data-setting="camera">
+                        <option value="0">Shooter</option>
+                        <option value="1">Ball Follow</option>
+                        <option value="2">Orbit</option>
+                    </select></label>
+            </section>
+
+            <section>
+                <h3>Haptics</h3>
+                <label class="set-row" for="set-haptics"><span>Vibration</span>
+                    <input type="checkbox" class="switch" id="set-haptics" data-setting="haptics"></label>
+                <label class="set-row" id="set-strength-row" for="set-strength"><span>Strength</span>
+                    <input type="range" id="set-strength" data-setting="hapticStrength" min="25" max="100" step="5"><output data-shows="hapticStrength"></output></label>
+                <p class="set-note">On phones and tablets that can vibrate. Most laptops can't.</p>
+            </section>
+
+            <section>
+                <h3>Display</h3>
+                <label class="set-row" for="set-shake"><span>Screen shake</span>
+                    <input type="checkbox" class="switch" id="set-shake" data-setting="shake"></label>
+                <label class="set-row" for="set-fps"><span>Show FPS</span>
+                    <input type="checkbox" class="switch" id="set-fps" data-setting="fps"></label>
+                <div class="set-row"><span>Fullscreen</span><button id="fullscreen-btn">Turn on</button></div>
+            </section>
+            </div>
+
+            <section class="settings-keys" aria-labelledby="keys-title">
+                <h3 id="keys-title">Controls</h3>
+                <dl>
+                    <dt>Aim</dt><dd>Mouse (the rim is perfect aim)</dd>
+                    <dt>Shoot</dt><dd>Hold <kbd>Space</kbd>, let go</dd>
+                    <dt>Pick a card</dt><dd><kbd>1</kbd> / <kbd>2</kbd> or click</dd>
+                    <dt>Camera</dt><dd><kbd>C</kbd> (drag to turn Orbit)</dd>
+                    <dt>Pause</dt><dd><kbd>Esc</kbd> or <kbd>P</kbd></dd>
+                    <dt>Restart</dt><dd><kbd>R</kbd></dd>
+                </dl>
+                <h4>Player 2 (2 Players)</h4>
+                <dl>
+                    <dt>Aim</dt><dd>Arrow keys</dd>
+                    <dt>Shoot</dt><dd>Hold <kbd>Enter</kbd>, let go</dd>
+                    <dt>Pick a card</dt><dd><kbd>&larr;</kbd> / <kbd>&rarr;</kbd></dd>
+                </dl>
+                <h4>Elsewhere</h4>
+                <dl>
+                    <dt>Sandbox</dt><dd><kbd>A</kbd> / <kbd>D</kbd> change spot</dd>
+                    <dt>3-Point Contest</dt><dd><kbd>S</kbd> skips an AI turn</dd>
+                </dl>
+            </section>
+            </div>
+
+            <div class="settings-buttons">
+                <button id="settings-reset">Reset to defaults</button>
+                <button id="settings-done" class="big">Done</button>
+            </div>
+        </div>
+    </div>
     <!-- Power-up pick: the game pauses and you choose one of two cards -->
     <div id="pick-overlay">
         <h2 id="pick-title">Power-up! Pick one</h2>
@@ -213,7 +300,7 @@
             <div class="bench right">
                 <button id="btn-boards">Leaderboards</button>
             </div>
-            <p class="controls">Mouse: aim at the rim | Hold Space: power | C: camera | R: restart</p>
+            <p class="controls">Mouse: aim at the rim | Hold Space: shoot | Every control and setting: Menu, top right</p>
         </div>
 
         <div class="screen" id="screen-quick">
@@ -224,7 +311,7 @@
                 <p id="court-blurb"></p>
             </div>
             <label>Money spot (your makes there count double) <select class="money-spot"></select></label>
-            <p class="small">You shoot 5 times from each spot, 1 to 5 in order. The Difficulty slider under the game sets the rival.</p>
+            <p class="small">You shoot 5 times from each spot, 1 to 5 in order. Difficulty (in the Menu at the top right) sets the rival.</p>
             <button id="play-btn" class="big">Play Game</button>
             <button class="back-btn">Back</button>
         </div>
@@ -300,14 +387,11 @@
                 <h3>3-Point Contest</h3>
                 <p>Six shooters, one rack at a time. Everyone shoots 5 racks of 5 balls from a step behind the 3-point line, 60 seconds each. A make is worth 1. The last ball on every rack is a money ball worth 2, and every ball on your money rack is worth 2, so 34 is a perfect round. The top 3 of round 1 shoot the final; the best final score wins.</p>
                 <p class="small">It is a long way out: the green window sits high on the meter, the meter fills a little faster and your aim sways. No power-ups.</p>
-                <label>Players <select id="threes-players">
-                    <option value="1">Just me, against 5 AI shooters</option>
-                    <option value="2">2 players taking turns, against 4 AI shooters</option>
-                </select></label>
-                <label><span id="threes-money1-label">Money rack</span> <select id="threes-money1"></select></label>
-                <label id="threes-money2-row">Player 2's money rack <select id="threes-money2"></select></label>
+                <label>Players <select id="threes-players"></select></label>
+                <p class="small">Up to 6 people, taking turns on this computer. AI shooters fill the open places.</p>
+                <div id="threes-roster"></div>
                 <label>Court <select id="threes-court"></select></label>
-                <p class="small" id="threes-keys">The AI shooters are rolled at random: some cold, some good, some sharpshooters. The Difficulty slider under the game makes the field weaker or stronger.</p>
+                <p class="small" id="threes-keys">The AI shooters are rolled at random: some cold, some good, some sharpshooters. Difficulty (in the Menu at the top right) makes the field weaker or stronger.</p>
                 <button id="threes-play" class="big">Start the Contest</button>
             </div>
             <button class="back-btn">Back</button>
@@ -413,17 +497,6 @@
     </div>
     </div>
 
-    <!-- Controls below canvas -->
-    <div id="controls-bar">
-        <label for="difficulty-slider">Difficulty</label>
-        <input type="range" id="difficulty-slider" min="1" max="3" value="2" aria-valuetext="Medium">
-        <span id="diff-label">Medium</span>
-
-        <button id="start-btn">Start</button>
-        <label><input type="checkbox" id="sound-toggle" checked> Sound</label>
-        <label><input type="checkbox" id="music-toggle" checked> Music</label>
-        <button id="fullscreen-btn">Fullscreen</button>
-    </div>
 
 
 
@@ -574,8 +647,9 @@
     <script src="textures.js"></script>
     <script src="renderer.js"></script>
     <script src="replay.js"></script>
-    <script src="menus.js"></script>
     <script src="tournament.js"></script>
+    <script src="menus.js"></script>
+    <script src="settings.js"></script>
     <script src="main.js"></script>
 </body>
 

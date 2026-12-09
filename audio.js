@@ -13,6 +13,8 @@ const GameAudio = (function () {
     let context = null;             // the Web Audio "sound card", made at the first sound
     let master = null;              // volume control everything passes through
     let muted = false;
+    let volume = 1;                 // the Sound effects setting, 0-1 (settings.js)
+    const LOUDNESS = 0.5;           // the master level at 100%
     const files = {};               // name -> the decoded sound files for it (when the team supplies them)
     const lastPlayed = {};          // name -> when it last played (to skip pile-ups)
     let played = 0;                 // how many sounds have started (used by the tests)
@@ -23,7 +25,7 @@ const GameAudio = (function () {
         if (!AudioContext) return false;
         context = new AudioContext();
         master = context.createGain();
-        master.gain.value = muted ? 0 : 0.5;
+        master.gain.value = muted ? 0 : LOUDNESS * volume;
         master.connect(context.destination);
         makeNoise();
         loadFiles();
@@ -185,7 +187,12 @@ const GameAudio = (function () {
 
     function setMuted(on) {
         muted = on;
-        if (master) master.gain.value = muted ? 0 : 0.5;
+        if (master) master.gain.value = muted ? 0 : LOUDNESS * volume;
+    }
+    // The Sound effects slider in Settings (0-1; 0 is off)
+    function setVolume(v) {
+        volume = Math.max(0, Math.min(1, v));
+        setMuted(volume === 0);
     }
 
     // ---------- Background music ----------
@@ -193,11 +200,12 @@ const GameAudio = (function () {
     // menus and one for matches. There is no music made in code: with no file
     // there is simply no music. main.js calls updateMusic every frame with the
     // game's mode; when the mode changes, one track fades out and the other in.
-    // The Music box under the game turns it off (the choice is saved).
+    // The Music slider in Settings sets how loud (0 is off; settings.js saves it).
     const MUSIC_VOLUME = { menu: 0.4, game: 0.22, paused: 0.1 };     // the game track sits under the sound effects
     const FADE_SECONDS = 0.8;
     const tracks = {};              // 'menu' / 'game' -> an <audio> element, made when first needed
     let musicOn = true;
+    let musicVolume = 1;            // the Music setting, 0-1
     let unlocked = false;           // the browser allows playing only after the first click or key
     let lastMusicTime = 0;
 
@@ -220,7 +228,7 @@ const GameAudio = (function () {
         const dt = Math.min(0.1, (now - (lastMusicTime || now)) / 1000);
         lastMusicTime = now;
         const which = mode === 'playing' || mode === 'picking' || mode === 'paused' ? 'game' : 'menu';
-        const loudness = mode === 'paused' ? MUSIC_VOLUME.paused : MUSIC_VOLUME[which];
+        const loudness = (mode === 'paused' ? MUSIC_VOLUME.paused : MUSIC_VOLUME[which]) * musicVolume;
         for (const name of ['menu', 'game']) {
             const audio = trackFor(name);
             if (!audio) continue;
@@ -236,9 +244,15 @@ const GameAudio = (function () {
     window.addEventListener('keydown', () => { unlocked = true; }, true);
 
     function setMusicOn(on) { musicOn = on; }
+    function setMusicVolume(v) {
+        musicVolume = Math.max(0, Math.min(1, v));
+        musicOn = musicVolume > 0;
+    }
 
     return {
-        SOUNDS, playSound, setMuted, updateMusic, setMusicOn,
+        SOUNDS, playSound, setMuted, setVolume, updateMusic, setMusicOn, setMusicVolume,
+        volume: function () { return volume; },
+        musicVolume: function () { return musicVolume; },
         isMusicOn: function () { return musicOn; },
         musicTrack: function (which) { return tracks[which] || null; },
         isMuted: function () { return muted; },

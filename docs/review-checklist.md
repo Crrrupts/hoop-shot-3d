@@ -35,7 +35,7 @@ When you check something, write your initials and what you found in the Result c
 | Campaign | Can the later bosses be beaten? Are chest odds, upgrade costs and gear strength fair? | | |
 | Tutorial | Give it to someone who has never played. Can they finish all 8 steps? Do they understand each feature afterwards (green zone, 5 shots per spot, money spot, fan meter, 5-second pick and skip)? | 27 | |
 | Tutorial | In the tutorial race, does Coach's scripting feel natural, or obviously fake (hurrying when you lead, the buzzer-beater if you are more than 10 ahead)? Does overtime with the mythic feel like a reward? | 27 | |
-| Screen | Does the game fill your screen, stay sharp, and still aim correctly in fullscreen and at 125% browser zoom? Does the Fullscreen button work (it may be blocked inside the claude.ai preview)? | 18 | |
+| Screen | Does the game fill your screen, stay sharp, and still aim correctly in fullscreen and at 125% browser zoom? Does Fullscreen in Settings (the Menu basketball) work (it may be blocked inside the claude.ai preview)? | 18 | |
 | Graphics | Do the courts look clearly better (floor shine and reflections, soft shadows, ring spot markers, pole padding, ceiling lights)? Anything that looks wrong? | 19 | |
 | Graphics | Do the shiny courts (Home Gym, Pro Arena, Neon Arcade, Rooftop, Frozen Lake) still run at 60 fps on the slowest laptop? The reflection costs about one extra frame-step here in software rendering | 19, 25 | |
 | Leaderboards | After a Quick Match, does the result screen show "New high score!" and ask for your name once? Are the boards easy to read (court picker, difficulty tabs, campaign tab)? | Stage 3 | |

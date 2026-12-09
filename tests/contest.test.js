@@ -60,10 +60,12 @@ check('deep: the green window sits high on the meter (80% or more)', windows.eve
 Game.start({ mode: 'quick' });
 const quickWing = Game.makeWindow(player, 2, 0, 0);
 check('deep: more power than a normal wing shot', windows[1].lo > quickWing.lo + 10, Math.round(quickWing.lo) + ' vs ' + Math.round(windows[1].lo));
-check('deep: no sway and a normal meter in a Quick Match', Game.aimShake(player) === 0 && Game.meterSpeed(player) === 1);
+check('deep: no sway and a normal meter in a Quick Match', Game.aimSway(player) === 0 && Game.aimShake(player) === 0 && Game.meterSpeed(player) === 1);
 contest();
 check('deep: the meter fills a little faster', Game.meterSpeed(player) === CONTEST.meterSpeed && CONTEST.meterSpeed > 1);
-check('deep: the crosshair sways a little', Game.aimShake(player) === CONTEST.sway && CONTEST.sway > 0);
+check('deep: the crosshair sways a little', Game.aimSway(player) === CONTEST.sway && CONTEST.sway > 0);
+check('deep: the sway is slower than a shake', CONTEST.swaySpeed > 0 && CONTEST.swaySpeed < 1);
+check('deep: the sway is not a shake (Headband does not change it)', Game.aimShake(player) === 0);
 
 // ---------- A perfect round ----------
 contest({ moneySpot: 5 });
@@ -123,7 +125,7 @@ const plan = { accuracy: 0.5, pace: 1.1, clutch: 0, rackForm: [0, 0, 0, 0, 0] };
 contest({ shooterAI: plan, shooterName: 'Dre Collins', look: { shirt: [0.1, 0.4, 0.8] } });
 check('AI turn: the computer shoots for the shooter', state.contestAI !== null && player.name === 'Dre Collins');
 check('AI turn: in its own look', player.look && player.look.shirt[2] === 0.8);
-check('AI turn: no sway (nobody is aiming)', Game.aimShake(player) === 0);
+check('AI turn: no sway (nobody is aiming)', Game.aimSway(player) === 0);
 Game.shoot(makePower(), 0, 0);
 check('AI turn: the person cannot shoot', player.attempts === 0);
 finishGame();

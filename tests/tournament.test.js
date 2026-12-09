@@ -30,6 +30,30 @@ check('field: you and 5 AI shooters', t.contestants.filter((c) => c.human).lengt
 check('field: 2 people take turns against 4 AI shooters',
     T.create({ humans: [{ name: 'Player 1' }, { name: 'Player 2' }], random: seeded(2) }).contestants.filter((c) => !c.human).length === 4);
 check('field: every AI has a different name', new Set(t.contestants.map((c) => c.name)).size === 6);
+
+// ---------- Up to 6 people ----------
+const people = (n) => Array.from({ length: n }, (_, i) => ({ name: 'P' + (i + 1), moneyRack: 1 + (i % 5) }));
+for (const n of [3, 4, 5]) {
+    const field = T.create({ humans: people(n), random: seeded(20 + n) }).contestants;
+    check(`field: ${n} people and ${6 - n} AI shooters`, field.length === 6 && field.filter((c) => c.human).length === n);
+}
+const six = T.create({ humans: people(6), random: seeded(26) });
+check('field: 6 people and no AI shooters', six.contestants.length === 6 && six.contestants.every((c) => c.human));
+check('field: each person keeps their money rack', six.contestants.every((c, i) => c.moneyRack === 1 + (i % 5)));
+check('field: more than 6 people are cut to 6', T.create({ humans: people(8), random: seeded(27) }).contestants.length === 6);
+const sixTurns = six.order.slice();
+for (const c of sixTurns) T.record(six, c, { score: 10 + sixTurns.indexOf(c), made: 8, rack: [] });
+T.finishRound(six);
+check('6 people: round 1 sends the top 3 people to the final', six.finalists.length === 3 && six.finalists.every((c) => c.human));
+
+// ---------- Names ----------
+check('names: typed names are kept', T.playerNames(['Sam', 'Ana']).join() === 'Sam,Ana');
+check('names: a blank name becomes Player N', T.playerNames(['Sam', '  ', '']).join() === 'Sam,Player 2,Player 3');
+check('names: spaces are tidied', T.playerNames(['  Big   Al  ']).join() === 'Big Al');
+check('names: never longer than ' + T.NAME_LENGTH, T.playerNames(['Abcdefghijklmnopqrstuvwxyz'])[0].length === T.NAME_LENGTH);
+check('names: the same name twice gets a number', T.playerNames(['Sam', 'sam', 'Sam']).join() === 'Sam,sam 2,Sam 3');
+const clash = T.create({ humans: [{ name: 'Dre Collins' }, { name: 'Theo Grant' }], random: seeded(28) });
+check('names: no AI shooter takes a name a person typed', clash.contestants.filter((c) => c.name === 'Dre Collins' || c.name === 'Theo Grant').every((c) => c.human));
 check('field: every AI has its own look and money rack', t.contestants.filter((c) => !c.human).every((c) =>
     c.look && c.look.shirt && c.moneyRack >= 1 && c.moneyRack <= 5));
 let alwaysMixed = true, kinds = { cold: 0, good: 0, great: 0 };
