@@ -159,6 +159,18 @@ function setSweetZone(zone, which) {
     green.style.height = Math.max(2, zone.hi - zone.lo) + '%';
 }
 
+// ---------- Screen sabotages over one player's view ----------
+// #view-fx-0 covers your view (the left half in two-player), #view-fx-1
+// Player 2's right half. looks = CSS class names from the cards (card.look
+// in powerups.js, e.g. 'darkness'); style.css draws each one.
+const viewFxShown = ['', ''];
+function setViewEffects(index, looks) {
+    const key = looks.join(' ');
+    if (key === viewFxShown[index]) return;         // nothing changed
+    viewFxShown[index] = key;
+    document.getElementById('view-fx-' + index).className = key ? 'view-fx ' + key : 'view-fx';
+}
+
 // ---------- Crosshair and golden aim dot ----------
 // index: 0 = you, 1 = Player 2. position = { x, y } in canvas pixels, or null to hide.
 function showCrosshair(index, position) {

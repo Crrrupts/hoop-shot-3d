@@ -162,12 +162,17 @@
         function viewOf(shooter, rig, rect) {
             return {
                 camera: rig, rect: rect, hoopX: shooter.hoop.base[0],
-                fog: PowerUps.has(shooter, 'fog'), blackout: PowerUps.has(shooter, 'blackout')
+                fog: PowerUps.has(shooter, 'fog'), blackout: PowerUps.has(shooter, 'blackout'),
+                storm: Game.stormFor(shooter)           // rain and wind from weather cards on this player
             };
         }
         let views = two
             ? [viewOf(player, Camera.rigs[0], 'left'), viewOf(rival, Camera.rigs[1], 'right')]
-            : [viewOf(player, Camera.rigs[0], 'full'), { camera: Camera.rivalView(), rect: 'inset', hoopX: rival.hoop.base[0] }];
+            : [viewOf(player, Camera.rigs[0], 'full'), { camera: Camera.rivalView(), rect: 'inset', hoopX: rival.hoop.base[0], storm: Game.stormFor(rival) }];
+        // screen sabotages (darkness, flashlight, ...) drawn over each player's view (ui.js)
+        const playingNow = Game.state.mode === 'playing' || Game.state.mode === 'paused';
+        setViewEffects(0, playingNow ? Game.viewLooks(player) : []);
+        setViewEffects(1, playingNow && two ? Game.viewLooks(rival) : []);
         // an instant replay: full screen after the buzzer, or in the small view
         // during the game. Its view draws only the replay ball (view.balls).
         const replay = Replay.view();

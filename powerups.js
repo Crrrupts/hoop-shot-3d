@@ -3,28 +3,36 @@
 // the effects; this file has no drawing and no timers of its own.
 //
 // Every pick shows two cards: a BUFF for you (left) and a SABOTAGE for your
-// opponent (right). Numbers here are starting values from the Design Bible.
+// opponent (right). Numbers are Justin's (docs/powerups-v2.md).
 
 const PowerUps = (function () {
 
     const RARITIES = ['common', 'rare', 'epic', 'legendary', 'mythic'];
 
+    // Each card is { id, name, side, rarity, kind, amount, power, ai, text }.
     // kind says how long a card lasts:
-    //   'shots'   the next N shots            (amount = N)
-    //   'time'    N seconds                   (amount = N)
+    //   'time'    N seconds                        (amount = N)
+    //   'shots'   your next N shots                (amount = N)
+    //   'makes'   your next N makes                (amount = N)
+    //   'charges' until it has been used N times   (amount = N)
+    //   'next'    until its owner's next power-up (Double and Jinx)
     //   'game'    the rest of the game
-    //   'charges' until it has been used N times (amount = N)
-    //   'instant' happens once, right away
-    // Picking a card you already have adds its amount again and raises its level.
+    //   'instant' happens once, right away (game.js does it)
+    // power (optional): how strong it is, e.g. 0.2 for "+20%" or 2 for "+2 points".
+    //   Double doubles power, amount and shot count; Jinx halves them.
+    // ai (optional): how much it changes the AI rival's make chance while the
+    //   rival has it (the AI has no screen or meter, so a sabotage that only
+    //   changes what you see is turned into a lower chance, like Fog Machine).
+    // Picking a card you already have adds its amount and power again and raises its level.
     const LIST = [
         // ----- Buffs (help the player who picks them) -----
-        { id: 'steady',   name: 'Steady Hands',  side: 'buff', rarity: 'common',    kind: 'game',
+        { id: 'steady',   name: 'Steady Hands',  side: 'buff', rarity: 'common',    kind: 'game', power: 0.2, ai: 0.03,
           text: 'Your power meter charges 20% slower for the rest of the game' },
-        { id: 'sweet',    name: 'Sweet Spot',    side: 'buff', rarity: 'common',    kind: 'shots', amount: 3,
+        { id: 'sweet',    name: 'Sweet Spot',    side: 'buff', rarity: 'common',    kind: 'shots', amount: 3, ai: 0.10,
           text: 'Your green power zone shows for 3 shots, even on Hard or under Blind Meter' },
-        { id: 'guide',    name: 'Guide Line',    side: 'buff', rarity: 'common',    kind: 'shots', amount: 3,
+        { id: 'guide',    name: 'Guide Line',    side: 'buff', rarity: 'common',    kind: 'shots', amount: 3, ai: 0.10,
           text: 'A golden dot shows where to aim for your next 3 shots' },
-        { id: 'glass',    name: 'Glass Cleaner', side: 'buff', rarity: 'common',    kind: 'game',
+        { id: 'glass',    name: 'Glass Cleaner', side: 'buff', rarity: 'common',    kind: 'game', power: 1,
           text: 'Bank shots are worth +1 for the rest of the game' },
         { id: 'golden',   name: 'Golden Ball',   side: 'buff', rarity: 'rare',      kind: 'charges', amount: 1,
           text: 'Your next make is worth double' },
@@ -32,9 +40,9 @@ const PowerUps = (function () {
           text: 'Your streak jumps to 3 (instant Heating Up)' },
         { id: 'second',   name: 'Second Chance', side: 'buff', rarity: 'rare',      kind: 'charges', amount: 1,
           text: 'Your next miss does not break your streak' },
-        { id: 'wide',     name: 'Wide Rim',      side: 'buff', rarity: 'epic',      kind: 'time', amount: 15,
+        { id: 'wide',     name: 'Wide Rim',      side: 'buff', rarity: 'epic',      kind: 'time', amount: 15, power: 0.2,
           text: 'Your rim is 20% wider for 15 seconds' },
-        { id: 'double',   name: 'Double Ball',   side: 'buff', rarity: 'epic',      kind: 'shots', amount: 1,
+        { id: 'doubleball', name: 'Double Ball', side: 'buff', rarity: 'epic',      kind: 'shots', amount: 1,
           text: 'Your next shot throws 2 balls at once' },
         { id: 'freeze',   name: 'Time Freeze',   side: 'buff', rarity: 'legendary', kind: 'time', amount: 10,
           text: 'The clock and your opponent stop for 10 seconds while you keep shooting' },
@@ -47,25 +55,25 @@ const PowerUps = (function () {
           text: 'PLACEHOLDER (real mythics coming). Rest of the game: every make worth 3+, much wider green zone' },
 
         // ----- Sabotages (hurt the opponent of the player who picks them) -----
-        { id: 'fast',     name: 'Fast Meter',    side: 'sabotage', rarity: 'common',    kind: 'shots', amount: 3,
+        { id: 'fast',     name: 'Fast Meter',    side: 'sabotage', rarity: 'common',    kind: 'shots', amount: 3, power: 0.3, ai: -0.08,
           text: "Opponent's meter charges 30% faster for 3 shots" },
-        { id: 'shaky',    name: 'Shaky Hands',   side: 'sabotage', rarity: 'common',    kind: 'shots', amount: 3,
+        { id: 'shaky',    name: 'Shaky Hands',   side: 'sabotage', rarity: 'common',    kind: 'shots', amount: 3, ai: -0.10,
           text: "Opponent's aim wobbles for 3 shots" },
-        { id: 'heckler',  name: 'Heckler',       side: 'sabotage', rarity: 'common',    kind: 'shots', amount: 2,
+        { id: 'heckler',  name: 'Heckler',       side: 'sabotage', rarity: 'common',    kind: 'shots', amount: 2, ai: -0.10,
           text: "A loud fan shakes the opponent's camera for their next 2 shots" },
-        { id: 'blind',    name: 'Blind Meter',   side: 'sabotage', rarity: 'rare',      kind: 'shots', amount: 3,
+        { id: 'blind',    name: 'Blind Meter',   side: 'sabotage', rarity: 'rare',      kind: 'shots', amount: 3, ai: -0.10,
           text: "Hides the opponent's green power zone for 3 shots" },
-        { id: 'tiny',     name: 'Tiny Rim',      side: 'sabotage', rarity: 'rare',      kind: 'time', amount: 15,
+        { id: 'tiny',     name: 'Tiny Rim',      side: 'sabotage', rarity: 'rare',      kind: 'time', amount: 15, power: 0.15,
           text: "Opponent's rim is 15% smaller for 15 seconds" },
         { id: 'extinguish', name: 'Extinguisher', side: 'sabotage', rarity: 'rare',     kind: 'instant',
           text: "Ends the opponent's streak right now" },
-        { id: 'fog',      name: 'Fog Machine',   side: 'sabotage', rarity: 'rare',      kind: 'time', amount: 10,
+        { id: 'fog',      name: 'Fog Machine',   side: 'sabotage', rarity: 'rare',      kind: 'time', amount: 10, ai: -0.15,
           text: "Fog covers the opponent's court for 10 seconds" },
         { id: 'moving',   name: 'Moving Hoop',   side: 'sabotage', rarity: 'epic',      kind: 'time', amount: 15,
           text: "Opponent's hoop slides side to side for 15 seconds" },
         { id: 'slippery', name: 'Slippery Ball', side: 'sabotage', rarity: 'epic',      kind: 'time', amount: 15,
           text: "Opponent's ball bounces wildly off the rim for 15 seconds" },
-        { id: 'blackout', name: 'Blackout',      side: 'sabotage', rarity: 'legendary', kind: 'time', amount: 10,
+        { id: 'blackout', name: 'Blackout',      side: 'sabotage', rarity: 'legendary', kind: 'time', amount: 10, ai: -0.25,
           text: "Opponent's lights go out for 10 seconds, except a spotlight on the hoop" }
     ];
 
@@ -167,15 +175,32 @@ const PowerUps = (function () {
     }
 
     // ---------- Effects on a shooter ----------
-    // shooter.effects[id] = { level, left }   left = shots, seconds or charges remaining
+    // shooter.effects[id] = { level, left, power, permanent }
+    //   left       shots, makes, seconds or charges remaining
+    //   power      how strong it is now (the card's power, scaled by Double / Jinx, added up)
+    //   permanent  true = never runs out (the Permanent Power-ups match modifier)
+
+    // Scale a count of shots, makes or charges by Double (x2) or Jinx (x0.5).
+    // Halving rounds down but never below 1 (3 shots -> 1, 5 shots -> 2).
+    function scaleCount(n, scale) {
+        if (scale >= 1) return Math.round(n * scale);
+        return Math.max(1, Math.floor(n * scale));
+    }
 
     // Give a card's effect to a shooter (the picker for buffs, the opponent
     // for sabotages). Instant cards are handled by game.js.
-    function addEffect(shooter, card) {
+    // scale (optional): 2 = doubled by Double, 0.5 = halved by Jinx.
+    // permanent (optional): it never runs out.
+    function addEffect(shooter, card, scale, permanent) {
         if (card.kind === 'instant') return;
-        const e = shooter.effects[card.id] || { level: 0, left: 0 };
+        scale = scale || 1;
+        const e = shooter.effects[card.id] || { level: 0, left: 0, power: 0 };
         e.level++;
-        if (card.kind !== 'game') e.left += card.amount;
+        if (card.kind === 'time') e.left += card.amount * scale;
+        else if (card.kind === 'next') e.left = 1;
+        else if (card.kind !== 'game') e.left += scaleCount(card.amount, scale);
+        if (card.power) e.power += card.power * scale;
+        if (permanent) e.permanent = true;
         shooter.effects[card.id] = e;
     }
 
@@ -191,41 +216,73 @@ const PowerUps = (function () {
         return e && e.power ? e.power : 0;
     }
 
-    // Use up one shot or charge of an effect. Returns true if the shooter had it.
+    // Use up one shot, make or charge of an effect. Returns true if the shooter had it.
     function useOne(shooter, id) {
         const e = shooter.effects[id];
         if (!e) return false;
+        if (e.permanent) return true;
         e.left--;
         if (e.left <= 0) delete shooter.effects[id];
         return true;
     }
 
-    // Count down the timed effects
-    function tick(shooter, dt) {
+    // A shot was thrown / a make was counted: every "next N shots" or
+    // "next N makes" effect on the shooter loses one
+    function countDown(shooter, kind) {
         for (const id in shooter.effects) {
             const card = byId(id);
-            if (!card || card.kind !== 'time') continue;
-            shooter.effects[id].left -= dt;
-            if (shooter.effects[id].left <= 0) delete shooter.effects[id];
+            if (card && card.kind === kind) useOne(shooter, id);
         }
     }
 
-    // Short list for the HUD, e.g. [{ name: 'Wide Rim', side: 'buff', label: '12s' }]
+    // Count down the timed effects
+    function tick(shooter, dt) {
+        for (const id in shooter.effects) {
+            const card = byId(id), e = shooter.effects[id];
+            if (!card || card.kind !== 'time' || e.permanent) continue;
+            e.left -= dt;
+            if (e.left <= 0) delete shooter.effects[id];
+        }
+    }
+
+    // Take away every buff a shooter has (the Wipeout sabotage)
+    function removeBuffs(shooter) {
+        for (const id in shooter.effects) {
+            const card = byId(id);
+            if (card && card.side === 'buff') delete shooter.effects[id];
+        }
+    }
+
+    // How much the shooter's power-ups change the AI rival's make chance
+    // (the ai numbers in LIST, added up)
+    function aiChance(shooter) {
+        let total = 0;
+        for (const id in shooter.effects) {
+            const card = byId(id);
+            if (card && card.ai) total += card.ai;
+        }
+        return total;
+    }
+
+    // Short list for the HUD, e.g. [{ name: 'Tiny Rim', side: 'sabotage', label: '12s' }]
     function describe(shooter) {
         const out = [];
         for (const id in shooter.effects) {
             const card = byId(id), e = shooter.effects[id];
             if (!card) continue;
             let label = '';
-            if (card.kind === 'time') label = Math.ceil(e.left) + 's';
-            else if (card.kind === 'game') label = 'Lv ' + e.level;
+            if (e.permanent) label = 'forever';
+            else if (card.kind === 'time') label = Math.ceil(e.left) + 's';
+            else if (card.kind === 'game') label = e.level > 1 ? 'x' + e.level : '';
+            else if (card.kind === 'next') label = 'next card';
             else label = 'x' + e.left;
             out.push({ id: id, name: card.name, side: card.side, rarity: card.rarity, label: label });
         }
         return out;
     }
 
-    return { RARITIES, LIST, ODDS, oddsRow, rollRarity, rollCard, reelFrames, byId, addEffect, has, level, power, useOne, tick, describe };
+    return { RARITIES, LIST, ODDS, oddsRow, rollRarity, rollCard, reelFrames, byId, scaleCount, addEffect, has, level, power,
+        useOne, countDown, tick, removeBuffs, aiChance, describe };
 })();
 
 if (typeof module !== 'undefined') module.exports = PowerUps;

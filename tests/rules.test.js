@@ -267,7 +267,7 @@ playerShot(true);
 check('Moneyball makes a 2-point spot worth 3', player.score === 3, 'score ' + player.score);
 
 quietStart();
-Game.applyCard(card('double'), player);
+Game.applyCard(card('doubleball'), player);
 playerShot(true);
 check('Double Ball throws 2 balls and both count', player.made === 2 && player.attempts === 1,
     `made ${player.made}, attempts ${player.attempts}`);
@@ -295,6 +295,53 @@ Game.applyCard(card('guide'), player);
 check('picking a card again levels it up', PowerUps.level(player, 'guide') === 2 && player.effects.guide.left === 6);
 playerShot(false);
 check('"next N shots" cards count down per shot', player.effects.guide.left === 5);
+
+// ---------- Card system: Double, Jinx, Shield, Immunity, Wipeout ----------
+// (set straight onto the shooter here; the cards themselves are tested further down)
+quietStart();
+player.effects.double = { level: 1, left: 1 };
+Game.applyCard(card('guide'), player);
+Game.applyCard(card('tiny'), player);           // on the rival
+check('Double doubles the next card: 3 shots become 6', player.effects.guide.left === 6 && !PowerUps.has(player, 'double'));
+check('...and only the next one', Math.abs(rival.effects.tiny.power - 0.15) < 1e-9 && rival.effects.tiny.left === 15);
+quietStart();
+player.effects.double = { level: 1, left: 1 };
+Game.applyCard(card('tiny'), player);
+check('Double doubles strength and length: Tiny Rim 15% for 15 s becomes 30% for 30 s',
+    Math.abs(rival.effects.tiny.power - 0.3) < 1e-9 && rival.effects.tiny.left === 30);
+quietStart();
+player.effects.jinx = { level: 1, left: 1 };
+Game.applyCard(card('tiny'), player);
+Game.applyCard(card('guide'), player);
+check('Jinx halves the next card: Tiny Rim 15% for 15 s becomes 7.5% for 7.5 s',
+    Math.abs(rival.effects.tiny.power - 0.075) < 1e-9 && rival.effects.tiny.left === 7.5 && !PowerUps.has(player, 'jinx'));
+check('...shot counts round down but never below 1, and only the next card', player.effects.guide.left === 3 && PowerUps.scaleCount(3, 0.5) === 1 && PowerUps.scaleCount(5, 0.5) === 2);
+quietStart();
+player.effects.double = { level: 1, left: 1 };
+player.effects.jinx = { level: 1, left: 1 };
+Game.applyCard(card('guide'), player);
+check('Double and Jinx together cancel out', player.effects.guide.left === 3 && !PowerUps.has(player, 'double') && !PowerUps.has(player, 'jinx'));
+
+quietStart();
+rival.effects.shield = { level: 1, left: 1 };
+Game.applyCard(card('fog'), player);
+check('a Shield blocks one sabotage', !PowerUps.has(rival, 'fog') && !PowerUps.has(rival, 'shield'));
+Game.applyCard(card('fog'), player);
+check('...and only one', PowerUps.has(rival, 'fog'));
+Game.applyCard(card('guide'), rival);
+check('...buffs are never blocked', PowerUps.has(rival, 'guide'));
+quietStart();
+rival.effects.immunity = { level: 1, left: 0 };
+for (const id of ['fog', 'tiny', 'blind', 'moving', 'blackout', 'extinguish']) Game.applyCard(card(id), player);
+check('Immunity blocks every sabotage', Object.keys(rival.effects).length === 1 && PowerUps.has(rival, 'immunity'));
+Game.applyCard({ id: 'mythicTest', name: 'Mythic test', side: 'sabotage', rarity: 'mythic', kind: 'time', amount: 5 }, player);
+check('...but a mythic sabotage gets through', PowerUps.has(rival, 'mythicTest'));
+quietStart();
+for (const id of ['guide', 'wide', 'second', 'steady']) Game.applyCard(card(id), rival);
+Game.applyCard(card('fog'), player);
+Game.applyCard({ id: 'wipeout', name: 'Wipeout', side: 'sabotage', rarity: 'legendary', kind: 'instant' }, player);
+check('Wipeout removes all of the opponent\'s power-ups (sabotages on them stay)',
+    Object.keys(rival.effects).join() === 'fog', Object.keys(rival.effects).join());
 
 quietStart({ length: 60 });
 Game.applyCard(card('freeze'), player);
@@ -814,7 +861,7 @@ function tutorialRace(shootEvery, good, cheat) {
     Game.start({ court: 'ymca', rival: { name: 'Coach', accuracy: 0.25, pace: 4.0, maxRarity: null }, twist: 'tutorialRace' });
     const out = { reachedOvertime: false, mythic: false, gapAtBuzzer: null };
     let timer = 0, guard = 0;
-    while (state.mode !== 'gameover' && guard++ < 60 * 400) {
+    while (state.mode !== 'gameover' && guard++ < 60 * 800) {      // (unanswered picks wait 15 s each)
         if (state.mode === 'playing' && !state.buzzer) {
             timer -= 1 / 60;
             const shooting = state.overtime ? 1 : shootEvery;
@@ -858,7 +905,7 @@ Game.setCourt('home');
 // A whole 3-minute match against the Medium rival, with picks
 Game.start({ freeSpots: true, rival: Game.RIVALS.Medium, length: 180 });
 let shotTimer = 0, guard = 0;
-while (state.mode !== 'gameover' && guard++ < 60 * 400) {
+while (state.mode !== 'gameover' && guard++ < 60 * 800) {      // (unanswered picks wait 15 s each)
     shotTimer -= 1 / 60;
     if (state.mode === 'playing' && !state.buzzer && shotTimer <= 0) {
         Game.throwBall(player, Math.random() < 0.5 ? goodPower(player) : 20, 0, 0, 0);

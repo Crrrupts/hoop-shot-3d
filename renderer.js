@@ -881,6 +881,52 @@
         }
     }
 
+    // ---------- Storms from weather cards (one player's court only) ----------
+    // Rainstorm, Crosswind, Thunderstorm and Hurricane hit one player. Their
+    // rain and blowing dust are drawn only in that player's view (view.storm,
+    // from Game.stormFor): { rain, wind } with rain in the same units as a
+    // court's slip and wind in m/s^2. The drops are shared by every view;
+    // each view slants and shifts them by its own wind.
+    const STORM_DROPS = 700;
+    const stormPoints = new Float32Array(STORM_DROPS * 3);
+    for (let i = 0; i < STORM_DROPS; i++) {
+        stormPoints[i * 3] = WEATHER_BOX.x0 + Math.random() * (WEATHER_BOX.x1 - WEATHER_BOX.x0);
+        stormPoints[i * 3 + 1] = Math.random() * WEATHER_BOX.top;
+        stormPoints[i * 3 + 2] = WEATHER_BOX.z0 + Math.random() * (WEATHER_BOX.z1 - WEATHER_BOX.z0);
+    }
+    function updateStorm(dt) {
+        for (let i = 0; i < STORM_DROPS; i++) {
+            stormPoints[i * 3 + 1] -= 11 * dt;
+            if (stormPoints[i * 3 + 1] < 0) stormPoints[i * 3 + 1] += WEATHER_BOX.top;
+        }
+    }
+    function drawStorm(storm, time) {
+        if (!storm || (!storm.rain && !storm.wind)) return;
+        const width = WEATHER_BOX.x1 - WEATHER_BOX.x0;
+        const wrap = (x) => WEATHER_BOX.x0 + ((((x - WEATHER_BOX.x0) % width) + width) % width);
+        const shift = storm.wind * 4 * time;            // strong wind blows everything sideways
+        if (storm.rain > 0) {
+            // heavier rain = more drops, and the wind slants them
+            const count = Math.min(STORM_DROPS, Math.round(storm.rain / 0.03 * 450));
+            const slant = (0.6 + storm.wind * 9) * 0.05;
+            const lines = new Float32Array(count * 6);
+            for (let i = 0; i < count; i++) {
+                const x = wrap(stormPoints[i * 3] + shift), y = stormPoints[i * 3 + 1], z = stormPoints[i * 3 + 2];
+                lines.set([x, y, z, x - slant, y + 0.45, z], i * 6);
+            }
+            drawLines(dynamicBuffer, lines, gl.LINES, [0.72, 0.78, 0.9], 0.6);
+        } else {
+            // wind with no rain: blowing dust shows it
+            const count = 220, dust = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                dust[i * 3] = wrap(stormPoints[i * 3] + shift * 1.5);
+                dust[i * 3 + 1] = 0.3 + (stormPoints[i * 3 + 1] % 4);
+                dust[i * 3 + 2] = stormPoints[i * 3 + 2];
+            }
+            drawDots(dust, 0.04, [0.9, 0.86, 0.75], 0.7, 1);
+        }
+    }
+
     // ---------- One view of the scene ----------
     // Draws everything from one camera into one rectangle of the canvas.
     // rect = { x, y, width, height } in canvas pixels (y measured from the bottom).
@@ -936,6 +982,7 @@
         drawShooterShadow(scene.state.player);
         drawShooterShadow(scene.state.rival);
         drawWeather(wind);
+        drawStorm(viewStorm, time);     // weather cards on this view's player
         drawEffects();
         gl.depthMask(true);
         gl.disable(gl.BLEND);
@@ -947,6 +994,7 @@
     let lastView = mat4(), lastProjection = mat4();
     const screens = [];                         // for each view: its matrices and rectangle
     const fogAmounts = [0, 0];
+    let viewStorm = null;                       // the storm (weather cards) of the view being drawn
     function timesPoint(m, p) {                 // 4x4 matrix times a point [x, y, z, w]
         return m.map((row) => row[0] * p[0] + row[1] * p[1] + row[2] * p[2] + row[3] * p[3]);
     }
@@ -1037,6 +1085,7 @@
         if (scene.state.mode !== 'picking') {
             hoopAnims.forEach((anim) => { for (const key in anim) stepSpring(anim[key], dt); });
             updateWeather(dt, scene.state.wind[0], time);
+            updateStorm(dt);
         }
 
         gl.disable(gl.SCISSOR_TEST);
@@ -1049,6 +1098,7 @@
             const rect = rectFor(view.rect);
             // a view can draw its own balls (an instant replay draws only the replay ball)
             const viewScene = view.balls ? Object.assign({}, scene, { balls: view.balls }) : scene;
+            viewStorm = view.storm || null;
             drawView(viewScene, view.camera, rect,
                 view.blackout ? blackoutLighting(view.hoopX) : lighting, fogAmounts[i] * 0.16, time);
             screens[i] = { view: lastView, projection: lastProjection, rect: rect };

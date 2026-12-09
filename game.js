@@ -117,6 +117,7 @@ const Game = (function () {
             queue: [],                  // balls waiting to be counted, in throw order (see settle)
             pending: [],                // delayed throws (Double Ball's second ball)
             effects: {},                // active power-ups (see powerups.js)
+            received: [],               // every card that landed on this shooter: { card, scale } (Permanent Power-ups)
             hoopClock: 0,
             cooldown: 0,
             clockCut: 0,                // seconds cut off the END of this shooter's clock (Shot Clock card; see timeLeftFor)
@@ -153,6 +154,7 @@ const Game = (function () {
         seed: 0,                        // the match's seed for power-up rolls (daily challenge, challenge codes)
         modifierAt: 0,                  // which pick the match modifier shows up at (0 = no modifier this match)
         modifier: null,                 // the match modifier, once it has shown up (modifiers.js)
+        permanentCards: false,          // true = every power-up never runs out (the Permanent Power-ups modifier)
         options: {},                    // what the current match was started with (R restarts it)
         followBall: null,               // your newest ball (for the Ball Follow camera)
         shotDir: [0, 0, -1],            // which way it was thrown
@@ -215,6 +217,63 @@ const Game = (function () {
     function gear() {
         if (typeof Cards !== 'undefined' && !state.twoPlayer) return Cards.gearBonus();    // no gear in two-player
         return { wobbleScale: 1, rimScale: 1, freeMissChance: 0 };
+    }
+
+    // ---------- Weather on each court ----------
+    // The court's wind (state.wind) and rain (court.rules.slip) hit both
+    // players. Weather cards add more to ONE player's court: card.wind is a
+    // sideways push (m/s^2) and card.rain a wet-ball shake, both times the
+    // effect's power (1 = normal, 2 after Double). Calm Weather and Bubble
+    // (card.calm) take all wind and rain off their owner's shots.
+    function calmFor(shooter) {
+        for (const id in shooter.effects) { const card = PU.byId(id); if (card && card.calm) return true; }
+        return false;
+    }
+    function windFor(shooter) {
+        if (calmFor(shooter)) return [0, 0, 0];
+        let x = state.wind[0];
+        for (const id in shooter.effects) {
+            const card = PU.byId(id);
+            if (card && card.wind) x += card.wind * (shooter.effects[id].power || 1);
+        }
+        return [x, 0, 0];
+    }
+    function slipFor(shooter) {
+        if (calmFor(shooter)) return 0;
+        // the Rooftop boss makes the rain heavier as it scores
+        let rain = state.court.rules.slip * (state.twist === 'heavierRain' ? 1 + rival.score / 40 : 1);
+        for (const id in shooter.effects) {
+            const card = PU.byId(id);
+            if (card && card.rain) rain += card.rain * (shooter.effects[id].power || 1);
+        }
+        return rain;
+    }
+
+    // What the renderer draws in a shooter's view for their weather cards
+    // (only the cards: the court's own weather is drawn for everyone).
+    // null = nothing. { rain, wind, lightning }
+    function stormFor(shooter) {
+        let rain = 0, wind = 0, lightning = false;
+        for (const id in shooter.effects) {
+            const card = PU.byId(id), strength = shooter.effects[id].power || 1;
+            if (!card) continue;
+            if (card.rain) rain += card.rain * strength;
+            if (card.wind) wind += card.wind * strength;
+            if (card.lightning) lightning = true;
+        }
+        if (!rain && !wind && !lightning) return null;
+        return { rain: rain, wind: wind, lightning: lightning };
+    }
+
+    // The screen sabotages on a shooter right now, as CSS class names for
+    // their view (card.look in powerups.js, e.g. 'darkness'). ui.js draws them.
+    function viewLooks(shooter) {
+        const looks = [];
+        for (const id in shooter.effects) {
+            const card = PU.byId(id);
+            if (card && card.look) looks.push(card.look);
+        }
+        return looks;
     }
 
     // ---------- Shot math ----------
@@ -314,9 +373,9 @@ const Game = (function () {
     // and the previous answer is used until the new one is ready. Without it
     // (tests, the shot itself), the answer is finished at once.
     function shotGuide(shooter, spread) {
-        // the wind to the nearest 0.05: the guide is only worked out again when
-        // the wind moves to a new step
-        const wind = [Math.round(state.wind[0] * 20) / 20, 0, 0];
+        // the wind on this shooter's court to the nearest 0.05: the guide is only
+        // worked out again when the wind moves to a new step
+        const wind = [Math.round(windFor(shooter)[0] * 20) / 20, 0, 0];
         const key = [shooter.spot, shooter.hoop.rimScale, wind[0], state.court.id].join('|');
         let cached = zoneCache[shooter.id];
         if (!cached || cached.key !== key) {
@@ -357,7 +416,7 @@ const Game = (function () {
     function aimZone(shooter, aimX, aimY) {
         const ax = Math.round(aimX * 50) / 50, ay = Math.round(aimY * 50) / 50;     // to the nearest 0.02
         // the wind to the nearest 0.05 (close enough that the zone stays accurate)
-        const wind = [Math.round(state.wind[0] * 20) / 20, 0, 0];
+        const wind = [Math.round(windFor(shooter)[0] * 20) / 20, 0, 0];
         const setup = [shooter.spot, shooter.hoop.rimScale, wind[0], state.court.id].join('|');
         let cache = aimZones[shooter.id];
         if (!cache || cache.setup !== setup) cache = aimZones[shooter.id] = { setup: setup, zones: new Map() };
@@ -383,7 +442,7 @@ const Game = (function () {
     // needed, uses the nearest power inside the zone that does score.
     function surePower(shooter, power, aimX, aimY, zone) {
         const pos = spotPosition(shooter.spot, shooter);
-        const scores = (p) => Physics.wouldScore(shooter.hoop, pos, shotVelocity(shooter.spot, p, aimX, aimY, 0), { wind: state.wind });
+        const scores = (p) => Physics.wouldScore(shooter.hoop, pos, shotVelocity(shooter.spot, p, aimX, aimY, 0), { wind: windFor(shooter) });
         // look further and further from the released power, on both sides
         for (let off = 0; off <= zone.hi - zone.lo; off += 0.5) {
             if (power - off >= zone.lo && scores(power - off)) return power - off;
@@ -397,10 +456,14 @@ const Game = (function () {
     // Headband gear steadies it. The aim is always exactly where the
     // crosshair is drawn, so nothing about a shot is left to chance.
     function aimShake(shooter) {
-        // the Rooftop boss makes the rain heavier as it scores
-        const rain = state.court.rules.slip * (state.twist === 'heavierRain' ? 1 + rival.score / 40 : 1);
-        const pixels = (PU.has(shooter, 'shaky') ? 16 : 0) + rain * 250;
+        const pixels = (PU.has(shooter, 'shaky') ? 16 : 0) + slipFor(shooter) * 250;
         return pixels * (shooter === player ? gear().wobbleScale : 1);
+    }
+
+    // How fast a shooter's power meter fills, times normal (input.js reads it
+    // when a charge starts): Steady Hands slows it, Fast Meter speeds it up.
+    function meterSpeed(shooter) {
+        return Math.max(0.3, 1 - PU.power(shooter, 'steady')) * (1 + PU.power(shooter, 'fast'));
     }
 
     // ---------- The fan meter ----------
@@ -476,7 +539,7 @@ const Game = (function () {
         if (PU.has(shooter, 'placeholder')) base = Math.max(base, 3);   // the placeholder mythic
         const tier = heatTier(shooter);
         let points = tier ? base * tier.multiplier + tier.bonus : base;
-        if (info && info.bank) points += PU.level(shooter, 'glass');    // Glass Cleaner
+        if (info && info.bank) points += PU.power(shooter, 'glass');    // Glass Cleaner
         if (PU.has(shooter, 'golden')) points *= 2;                     // Golden Ball
         if (state.moneyRack > 0) points *= 2;                           // Money Rack bonus round
         if (spot && spot === shooter.moneySpot) points *= 2;            // the shooter's money spot
@@ -648,7 +711,7 @@ const Game = (function () {
         ball.points = points;
         ball.bonus = !!bonus;
         ball.resolved = false;          // becomes true once it counts as a make or a miss
-        ball.wind = state.wind.slice(); // the wind at the moment of release stays with the ball
+        ball.wind = windFor(shooter);   // the wind on this court at the moment of release stays with the ball
         // streak tier when thrown: 0 none, 1 Heating Up, 2 On Fire, 3 Inferno (for trails and fire)
         const heat = heatTier(shooter);
         ball.heat = heat ? TIERS.indexOf(heat) + 1 : 0;
@@ -667,7 +730,7 @@ const Game = (function () {
         const points = SPOTS[shooter.spot - 1].points;
         const ball = launchBall(shooter, pos, vel, points, false);
         // Double Ball: a second ball follows the same path a moment later
-        if (PU.useOne(shooter, 'double')) {
+        if (PU.has(shooter, 'doubleball')) {
             shooter.pending.push({ delay: 0.18, pos: pos, vel: vel, points: points });
         }
         ball.spot = shooter.spot;
@@ -687,7 +750,7 @@ const Game = (function () {
         if (shooter === player) showSpot();
         shooter.cooldown = SETTINGS.shotCooldown;
         // effects that last "for the next N shots" lose one shot
-        for (const id of ['sweet', 'guide', 'fast', 'shaky', 'heckler', 'blind']) PU.useOne(shooter, id);
+        PU.countDown(shooter, 'shots');
         if (shooter === player) {
             const hs = Math.hypot(vel[0], vel[2]) || 1;
             state.shotDir = [vel[0] / hs, 0, vel[2] / hs];
@@ -736,17 +799,11 @@ const Game = (function () {
         // the crowd: backing the rival helps it, your full meter hurts it
         chance += 0.06 * Math.max(0, lean(rival));
         if (player.crowdFire) chance -= 0.05;
-        // power-ups change how well the rival shoots
-        chance += 0.03 * PU.level(rival, 'steady');
-        if (PU.has(rival, 'sweet')) chance += 0.10;
-        if (PU.has(rival, 'guide')) chance += 0.10;
-        if (PU.has(rival, 'fast')) chance -= 0.08;
-        if (PU.has(rival, 'shaky')) chance -= 0.10;
-        if (PU.has(rival, 'heckler')) chance -= 0.10;
-        if (PU.has(rival, 'blind')) chance -= 0.10;
-        if (PU.has(rival, 'fog')) chance -= 0.15;
-        if (PU.has(rival, 'blackout')) chance -= 0.25;
-        if (state.court.rules.slip) chance -= 0.05;         // wet ball
+        // power-ups change how well the rival shoots: each card's ai number
+        // (powerups.js). The AI has no screen or meter, so a sabotage that only
+        // changes what a person sees (fog, darkness, shaking...) lowers its chance instead.
+        chance += PU.aiChance(rival);
+        if (slipFor(rival)) chance -= 0.05;                 // wet ball (rain on its court)
         return Math.max(0.03, Math.min(0.95, chance));
     }
 
@@ -774,8 +831,9 @@ const Game = (function () {
 
         // In wind the rival has to aim off to the side, like you do. Estimate
         // how far the wind will carry the ball and turn the shot against it.
-        const windAim = windEstimate(rival, state.wind);
-        const windy = Math.abs(state.wind[0]) > 0.01;
+        const wind = windFor(rival);         // the wind on the rival's court (weather cards included)
+        const windAim = windEstimate(rival, wind);
+        const windy = Math.abs(wind[0]) > 0.01;
 
         // Decide if this shot should go in, then find a throw that does that
         // on a normal rim in the current wind. Tiny Rim, Moving Hoop and
@@ -785,7 +843,7 @@ const Game = (function () {
         // in the tutorial race Coach hurries when you pull away
         if (state.twist === 'tutorialRace' && !state.overtime && player.score - rival.score > 4) rival.ai.timer = 0.6;
         const pos = spotPosition(rival.spot, rival);
-        const test = { rimScale: normalRim.rimScale, wind: state.wind };
+        const test = { rimScale: normalRim.rimScale, wind: wind };
         let power = aim.best, aimX = windAim;
         for (let tries = 0; tries < 12; tries++) {
             if (wantMake) {
@@ -888,24 +946,66 @@ const Game = (function () {
 
     // Give a card to whoever picked it. Buffs land on the user, sabotages on
     // the opponent. Picking a card you already have levels it up.
+    //   1. Double / Jinx waiting on the user make this card x2 / x0.5 (and are used up)
+    //   2. A sabotage can be blocked by the target's Shield (one) or Immunity (all).
+    //      Mythic sabotage gets through Immunity.
+    //   3. Instant cards happen now (instantCard); the rest become effects.
     function applyCard(card, user) {
         const target = card.side === 'buff' ? user : opponentOf(user);
+        const scale = card.kind === 'next' ? 1 : takeScale(user);
+        if (card.side === 'sabotage' && blocks(target, card)) {
+            hud('showToast', who(target) + ' blocked ' + card.name + '!', target === player ? 'buff' : 'sabotage');
+            emit('blocked', { user: user, target: target, card: card });
+            return;
+        }
+        target.received.push({ card: card, scale: scale });        // (the Permanent Power-ups modifier)
+        if (card.kind === 'instant') instantCard(card, user, target, scale);
+        else PU.addEffect(target, card, scale, state.permanentCards);
+        if (scale !== 1) hud('showToast', card.name + (scale > 1 ? ' DOUBLED!' : ' cut in half by Jinx'), scale > 1 ? 'buff' : 'sabotage');
+        showScores();
+        showClock();
+        emit('powerup', { user: user, card: card, target: target, scale: scale });
+    }
+
+    // "You" in one-player messages, otherwise the shooter's name
+    function who(shooter) { return shooter === player && !state.twoPlayer ? 'You' : shooter.name; }
+
+    // Double (x2) and Jinx (x0.5) wait on a shooter until their next card.
+    // Returns the scale for that card and uses them up. Both at once cancel out.
+    function takeScale(user) {
+        let scale = 1;
+        for (let i = 0; i < PU.level(user, 'double'); i++) scale *= 2;
+        for (let i = 0; i < PU.level(user, 'jinx'); i++) scale *= 0.5;
+        if (!(user.effects.double && user.effects.double.permanent)) delete user.effects.double;
+        if (!(user.effects.jinx && user.effects.jinx.permanent)) delete user.effects.jinx;
+        return scale;
+    }
+
+    // Does the target stop this sabotage? Immunity stops all of it (not
+    // mythic); a Shield stops one and is used up.
+    function blocks(target, card) {
+        if (card.rarity === 'mythic') return false;
+        if (PU.has(target, 'immunity')) return true;
+        return PU.useOne(target, 'shield');
+    }
+
+    // Cards that happen once, right away. scale is 2 after Double, 0.5 after Jinx.
+    function instantCard(card, user, target, scale) {
         if (card.id === 'hothand') {
             if (target.streak < 3) setStreak(target, 3);
         } else if (card.id === 'extinguish') {
             target.streak = 0;
-        } else {
-            PU.addEffect(target, card);
+        } else if (card.id === 'wipeout') {
+            PU.removeBuffs(target);             // all their active power-ups are gone
         }
-        showScores();
-        emit('powerup', { user: user, card: card });
     }
 
     // Turn a shooter's active effects into changes to their hoop
     function updateHoop(shooter, dt) {
         const hoop = shooter.hoop;
-        hoop.rimScale = state.court.rules.rimScale * (shooter === player ? gear().rimScale : 1) *
-            (PU.has(shooter, 'wide') ? 1.2 : 1) * (PU.has(shooter, 'tiny') ? 0.85 : 1);
+        // rim cards: +power bigger or -power smaller (kept between half size and 2.5x)
+        const cards = Math.max(0.5, Math.min(2.5, (1 + PU.power(shooter, 'wide')) * (1 - PU.power(shooter, 'tiny'))));
+        hoop.rimScale = state.court.rules.rimScale * (shooter === player ? gear().rimScale : 1) * cards;
         hoop.slippery = PU.has(shooter, 'slippery');
         let target = 0;
         if (PU.has(shooter, 'moving')) {
@@ -939,9 +1039,10 @@ const Game = (function () {
         const a = SPOTS[player.spot - 1].angle * Math.PI / 180;
         const right = [Math.cos(a), -Math.sin(a)];          // your right-hand side (x, z)
         const forward = [-Math.sin(a), -Math.cos(a)];       // toward the hoop
+        const wind = windFor(player);                       // your court's wind (weather cards included)
         hud('updateWind',
-            state.wind[0] * right[0] + state.wind[2] * right[1],
-            state.wind[0] * forward[0] + state.wind[2] * forward[1]);
+            wind[0] * right[0] + wind[2] * right[1],
+            wind[0] * forward[0] + wind[2] * forward[1]);
     }
 
     // Copy the court's rules onto both hoops
@@ -978,6 +1079,7 @@ const Game = (function () {
         // codes, which are Quick Matches). Which pick it shows up at is chosen now, in secret.
         const modifierModes = ['quick', 'versus', 'daily', 'challenge'];
         state.modifier = null;
+        state.permanentCards = false;
         state.modifierAt = modifierModes.indexOf(options.mode) >= 0 && !options.practice
             ? Mods.rollShowAt(seededRandom(state.seed + 15485863)) : 0;
         hud('showModifier', null);
@@ -989,7 +1091,7 @@ const Game = (function () {
         for (const s of [player, rival]) {
             s.spotStats = SPOTS.map(() => ({ made: 0, attempts: 0 }));
             s.score = 0; s.streak = 0; s.bestStreak = 0; s.made = 0; s.attempts = 0; s.combo = 0; s.bestCombo = 0; s.cardsUsed = [];
-            s.balls = []; s.pending = []; s.effects = {}; s.queue = [];
+            s.balls = []; s.pending = []; s.effects = {}; s.queue = []; s.received = [];
             s.hoopClock = 0; s.cooldown = 0; s.clockCut = 0;
             s.hoop.offset[0] = 0; s.hoop.slippery = false;
         }
@@ -1227,8 +1329,8 @@ const Game = (function () {
 
         // meter speed for input.js: Steady Hands slows it, Fast Meter speeds it up
         if (typeof window !== 'undefined') {
-            window.chargeSpeedScale = Math.pow(0.8, PU.level(player, 'steady')) * (PU.has(player, 'fast') ? 1.3 : 1);
-            window.chargeSpeedScale2 = Math.pow(0.8, PU.level(rival, 'steady')) * (PU.has(rival, 'fast') ? 1.3 : 1);
+            window.chargeSpeedScale = meterSpeed(player);
+            window.chargeSpeedScale2 = meterSpeed(rival);
         }
         const chips = PU.describe(player);
         if (state.moneyRack > 0) chips.unshift({ name: 'Money Rack: makes pay double', side: 'buff', label: Math.ceil(state.moneyRack) + 's' });
@@ -1268,7 +1370,7 @@ const Game = (function () {
         start, shoot, shoot2, update, on,
         spotPosition, shotVelocity, makeWindow, tierFor, pointsFor, perfectAim, powerZone, aimZone, makeWindowFull, greenZone, zoneVisible, aimShake, lean, fanFavorite, heatTier, pullFans,
         throwBall, applyCard, choosePick, opponentOf, setCourt, forcePick, clearBalls, quit, pause, resume, tutorialMoneySpot, seededRandom,
-        timeLeftFor, clockRunning, canShoot
+        timeLeftFor, clockRunning, canShoot, windFor, slipFor, stormFor, viewLooks, meterSpeed
     };
     return api;
 })();

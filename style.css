@@ -1070,3 +1070,22 @@ body.replaying-small #rival-view-label { display: none; }
 #pause-overlay button { font-size: 16px; padding: 6px 20px; min-width: 200px; cursor: pointer; }
 #pause-overlay button.big { font-size: 20px; font-weight: bold; }
 #pause-overlay .small { color: #bbb; font-size: 13px; margin-top: 6px; }
+
+/* ---------- Screen sabotages over one player's view (ui.js setViewEffects) ----------
+   #view-fx-0 covers your view (the left half in two-player), #view-fx-1 the
+   right half (two-player only). Each card's look class shows one effect.
+   They sit under the crosshair (z-index 5) so you can always aim. */
+.view-fx {
+    display: none;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 800px;
+    height: 600px;
+    pointer-events: none;
+    z-index: 3;
+}
+.view-fx[class*=" "] { display: block; }        /* shown once it has any look class */
+.two-player #view-fx-0 { width: 399px; }
+#view-fx-1 { left: 401px; width: 399px; }
+#ui-layer:not(.two-player) #view-fx-1 { display: none; }

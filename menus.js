@@ -642,7 +642,8 @@ const Menus = (function () {
             if (card.kind === 'instant') continue;
             const wanted = sandbox.on[card.id] ||
                 (card.id === 'guide' && $('sandbox-arc').checked) || (card.id === 'sweet' && $('sandbox-zone').checked);
-            if (wanted) effects[card.id] = { level: sandbox.levels[card.id] || 1, left: 99 };
+            const lv = sandbox.levels[card.id] || 1;
+            if (wanted) effects[card.id] = { level: lv, left: 99, power: (card.power || 0) * lv };
             else delete effects[card.id];
         }
         $('time-display').textContent = 'SANDBOX';
