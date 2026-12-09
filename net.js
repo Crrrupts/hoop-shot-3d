@@ -16,7 +16,7 @@
 // gold, XP or leaderboard entries (so nobody can farm them).
 
 const Net = (function () {
-    const PROTOCOL = 2;                                       // 2: online matches
+    const PROTOCOL = 3;                                       // 2: online matches; 3: power-ups, shared difficulty and crowd
     const PREFIX = 'hoopshot3d-v' + PROTOCOL + '-';         // a room code's id on the PeerJS server
     const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';  // no 0 / O or 1 / I / L to mix up
     const CODE_LENGTH = 5;
@@ -24,7 +24,7 @@ const Net = (function () {
     const MAX_MESSAGE = 4000;                                 // characters of JSON
     // The message types, and the fields each must have (name: kind)
     const MESSAGES = {
-        hello: { name: 'string', protocol: 'number' },        // the first message each way
+        hello: { name: 'string', protocol: 'number', money: 'number' },     // the first message each way (money: my money spot, 1-5)
         full:  {},                                            // the room already has two players
         ping:  { at: 'number' },                              // how long a message takes there and back
         pong:  { at: 'number' },
@@ -32,12 +32,14 @@ const Net = (function () {
         bye:   {},                                            // leaving on purpose
         // ---- the match (online.js) ----
         // host -> guest: start a match (court, power-up seed, who has home court, when the Money Rack comes)
-        start: { court: 'string', seed: 'number', home: 'string', moneyRackAt: 'number', length: 'number' },
+        start: { court: 'string', seed: 'number', home: 'string', moneyRackAt: 'number', length: 'number', difficulty: 'string' },
         // a shot: where it left the hands (relative to the shooter's own hoop), its speed and the wind on it
         shot:  { id: 'number', spot: 'number', points: 'number', pos: 'vec3', vel: 'vec3', wind: 'vec3' },
         // that shot's result, as the shooter's own game decided it, and their new total
         result: { id: 'number', make: 'boolean', swish: 'boolean', bank: 'boolean', airball: 'boolean', points: 'number', score: 'number' },
-        clock: { timeLeft: 'number', overtime: 'boolean' },   // host -> guest, every second
+        clock: { timeLeft: 'number', overtime: 'boolean', fans: 'number' },     // host -> guest, every second (fans: the crowd meter, + = the host's side)
+        pick:  { n: 'number' },                               // host -> guest: power-up pick number n starts now
+        chose: { n: 'number', slot: 'string' },               // my choice at pick n: 'buff', 'sabotage' or 'skip'
         done:  { score: 'number' },                           // guest -> host: my clock is over and my balls have landed
         overtime: {},                                         // host -> guest: it was close, one minute more
         end:   { hostScore: 'number', guestScore: 'number' },  // host -> guest: the final score
@@ -138,7 +140,8 @@ const Net = (function () {
 
     // What the screens show. status: 'idle', 'starting', 'waiting' (host, no
     // guest yet), 'joining', 'connected', 'closed'
-    const state = { role: null, code: '', status: 'idle', me: '', them: '', ping: null, error: '' };
+    // (myMoney / theirMoney: each player's money spot; some cards need the other player's)
+    const state = { role: null, code: '', status: 'idle', me: '', them: '', ping: null, error: '', myMoney: 3, theirMoney: 3 };
     let peer = null, conn = null, pingTimer = null, giveUpTimer = null, lastHeard = 0, helloDone = false;
     const listeners = {};
     function on(type, fn) { (listeners[type] = listeners[type] || []).push(fn); }
@@ -232,7 +235,7 @@ const Net = (function () {
         conn = c;
         watchPath(c);
         c.on('open', () => {
-            send({ t: 'hello', name: state.me, protocol: PROTOCOL });
+            send({ t: 'hello', name: state.me, protocol: PROTOCOL, money: state.myMoney });
             lastHeard = performance.now();
             clearInterval(pingTimer);
             pingTimer = setInterval(() => {
@@ -247,6 +250,7 @@ const Net = (function () {
             if (m.t === 'hello') {
                 if (m.protocol !== PROTOCOL) { stop('Your friend has a different version of the game. Both of you: reload the page and try again.'); return; }
                 state.them = cleanName(m.name, state.role === 'host' ? 'Guest' : 'Host');
+                state.theirMoney = Math.max(1, Math.min(5, Math.round(m.money))) || 3;
                 helloDone = true;
                 clearTimeout(giveUpTimer);
                 setStatus('connected');
@@ -263,9 +267,10 @@ const Net = (function () {
     }
 
     // ---------- Host: make a room and wait for a friend ----------
-    async function host(name) {
+    // money (optional): your money spot, 1-5 (sent in the hello)
+    async function host(name, money) {
         stop();
-        state.role = 'host'; state.me = cleanName(name, 'Host');
+        state.role = 'host'; state.me = cleanName(name, 'Host'); state.myMoney = money || 3;
         setStatus('starting');
         try { await loadPeerJS(); } catch (e) { stop("Can't load the online play library. Check the internet connection."); return; }
         if (state.role !== 'host') return;             // left while it loaded
@@ -296,11 +301,11 @@ const Net = (function () {
     }
 
     // ---------- Join a friend's room ----------
-    async function join(code, name) {
+    async function join(code, name, money) {
         stop();
         code = cleanCode(code);
         if (!validCode(code)) { setStatus('closed', `A room code has ${CODE_LENGTH} letters and numbers.`); return; }
-        state.role = 'guest'; state.code = code; state.me = cleanName(name, 'Guest');
+        state.role = 'guest'; state.code = code; state.me = cleanName(name, 'Guest'); state.myMoney = money || 3;
         setStatus('joining');
         try { await loadPeerJS(); } catch (e) { stop("Can't load the online play library. Check the internet connection."); return; }
         if (state.role !== 'guest') return;

@@ -179,6 +179,7 @@ const Game = (function () {
         practice: false,                // true = no clock, no rival, no picks (tutorial and sandbox)
         twoPlayer: false,               // true = the "rival" is a second person on the same keyboard
         online: null,                   // online play (online.js): { role: 'host' | 'guest' }; the rival is on the other computer
+        pendingChoices: [],             // online: the other player's pick choices that came before the pick started here
         endSent: false,                 // online: this computer's clock is over and every ball has landed (sent once)
         contest: false,                 // true = the 3-Point Contest minigame (see CONTEST)
         contestAI: null,                // the contest: { accuracy, pace, rackForm, clutch, timer } when the computer shoots this turn
@@ -731,7 +732,8 @@ const Game = (function () {
         shooter.combo++;
         shooter.bestCombo = Math.max(shooter.bestCombo, shooter.combo);
         // Jackpot: a 25% chance this make is worth x5
-        const jackpot = PU.has(shooter, 'jackpot') && Math.random() < PU.power(shooter, 'jackpot');
+        // (online the other computer rolled it for their own make: its points come with the result)
+        const jackpot = ball.netPoints === undefined && PU.has(shooter, 'jackpot') && Math.random() < PU.power(shooter, 'jackpot');
         if (jackpot) hud('showToast', 'JACKPOT! x5', shooter === player ? 'buff' : 'sabotage');
         // (online: the opponent's computer already worked out what their make was worth)
         const points = ball.netPoints !== undefined ? ball.netPoints : pointsFor(shooter, ball.points, Object.assign({ jackpot: jackpot }, info), ball.spot, ball);
@@ -805,12 +807,13 @@ const Game = (function () {
         ball.netId = m.id;
         rival.attempts++;
         rival.spotStats[rival.spot - 1].attempts++;
+        PU.countDown(rival, 'shots');               // their "next N shots" cards run down here too
         sound('shoot');
         emit('shoot', { shooter: rival, ball: ball });
         return ball;
     }
     function remoteResult(m) {
-        if (!state.online || (state.mode !== 'playing' && state.mode !== 'paused')) return;
+        if (!state.online || (state.mode !== 'playing' && state.mode !== 'paused' && state.mode !== 'picking')) return;
         const ball = rival.queue.find((b) => b.netId === m.id && !b.outcome);
         if (ball) {
             ball.outcome = m.make ? { make: true, info: { swish: m.swish, bank: m.bank } } : { make: false };
@@ -821,9 +824,11 @@ const Game = (function () {
         // their computer's total is the real one
         if (rival.score !== m.score) { rival.score = m.score; showScores(); }
     }
-    // The guest's clock follows the host's (sent every second)
-    function syncClock(timeLeft, overtime) {
+    // The guest's clock follows the host's (sent every second), and so does the
+    // crowd meter (fans: the host's number, + = the host's side = the guest's rival)
+    function syncClock(timeLeft, overtime, fans) {
         if (!state.online || state.online.role !== 'guest' || state.mode !== 'playing' || state.buzzer) return;
+        if (fans !== undefined && isFinite(fans)) { state.fans = Math.max(-1, Math.min(1, -fans)); hud('updateFans', state.fans, 'YOU', rival.name); }
         if (overtime !== state.overtime) return;
         if (Math.abs(state.timeLeft - timeLeft) > 0.25) { state.timeLeft = Math.max(0, timeLeft); showClock(true); }
     }
@@ -1262,20 +1267,30 @@ const Game = (function () {
         if (reveal) useModifier(Mods.roll(seededRandom(state.seed + 104729)));
         const random = pickRandom();
         const extra = hasMod('double');
-        state.pick = Object.assign(dealCards(pickRow(player), random, extra), {
+        // Two people pick at once (two-player and online) and each gets their own
+        // cards from the same seeded stream. Online the host's cards are always
+        // dealt first, so both computers deal exactly the same four cards.
+        const both = state.twoPlayer || !!state.online;
+        const guest = !!state.online && state.online.role === 'guest';
+        const theirsFirst = guest ? dealCards(pickRow(rival), random, extra) : null;
+        const mine = dealCards(pickRow(player), random, extra);
+        state.pick = Object.assign(mine, {
             random: random,             // the rival's card at this pick comes from the same stream
             timeLeft: SETTINGS.pickChooseTime + (reveal ? SETTINGS.modifierRevealTime : 0),
             totalTime: SETTINGS.pickChooseTime + (reveal ? SETTINGS.modifierRevealTime : 0),
             need: extra ? 2 : 1,        // how many cards each player takes (2 with the Double modifier)
             reroll: hasMod('chance'),   // Take a Chance: each card can be rerolled once
             chosen: { player: [], rival: [] },              // the slots each player has taken
-            done: { player: false, rival: !state.twoPlayer }
+            done: { player: false, rival: !both }
         });
         if (reveal) state.pick.modifier = state.modifier;
         // the tutorial's first overtime pick always offers the (placeholder) mythic
         if (state.twist === 'tutorialRace' && state.overtime && !PU.has(player, 'placeholder')) state.pick.buff = PU.byId('placeholder');
         // two players: Player 2 gets their own cards; the game waits for both players
-        if (state.twoPlayer) state.pick.p2 = dealCards(pickRow(rival), random, extra);
+        if (both) state.pick.p2 = theirsFirst || dealCards(pickRow(rival), random, extra);
+        // online: a choice the other computer sent before this pick started here
+        const early = state.pendingChoices.filter((c) => c.n === state.pickNumber);
+        state.pendingChoices = [];
         state.mode = 'picking';         // the game pauses until a card is chosen
         // let go of the power meters (input.js variables)
         if (typeof charging !== 'undefined') { charging = false; power = 0; charging2 = false; power2 = 0; }
@@ -1283,6 +1298,20 @@ const Game = (function () {
         hud('updatePowerMeter2', 0);
         hud(state.twoPlayer ? 'showPick2' : 'showPick', state.pick, choosePick);
         if (state.pick.modifier) hud('showModifierReel', state.pick.modifier);
+        for (const c of early) choosePick(c.slot, rival);
+    }
+
+    // Online: the host's game decided a pick starts now (number n)
+    function remotePick(n) {
+        if (!state.online || state.mode !== 'playing') return;
+        state.pickNumber = n - 1;                   // (startPick counts it)
+        startPick();
+    }
+    // Online: the other player's choice at pick n ('buff', 'sabotage' or 'skip')
+    function remoteChoose(n, slot) {
+        if (!state.online || ['buff', 'sabotage', 'skip'].indexOf(slot) < 0) return;
+        if (state.mode === 'picking' && state.pickNumber === n) choosePick(slot, rival);
+        else if (n > state.pickNumber) state.pendingChoices.push({ n: n, slot: slot });     // it got here first
     }
 
     // slot is 'buff' (left card) or 'sabotage' (right card), 'buff2' or
@@ -1305,9 +1334,17 @@ const Game = (function () {
             pick.done[key] = taken.length >= pick.need || !left.length;
         }
         hud('markPick', key, slot, pick.done[key]);
+        if (pick.done[key]) emit('chose', { shooter: key === 'rival' ? rival : player, slots: taken.slice() });     // (online.js sends yours)
         if (!pick.done.player || !pick.done.rival) return;      // wait for the other player (or the second card)
-        takeCards(player, pick, pick.chosen.player);
-        if (state.twoPlayer) takeCards(rival, pick.p2, pick.chosen.rival);
+        // Online both computers give out the cards in the same order (the host's
+        // first), so Shields, Double and Jinx work out the same on both
+        if (state.online && state.online.role === 'guest') {
+            takeCards(rival, pick.p2, pick.chosen.rival);
+            takeCards(player, pick, pick.chosen.player);
+        } else takeCards(player, pick, pick.chosen.player);
+        if (state.online) {
+            if (state.online.role === 'host') takeCards(rival, pick.p2, pick.chosen.rival);
+        } else if (state.twoPlayer) takeCards(rival, pick.p2, pick.chosen.rival);
         else if (rival.ai && rival.ai.maxRarity) {
             // the rival picks at the same time (as many cards as you)
             for (let i = 0; i < pick.need; i++) {
@@ -1588,6 +1625,7 @@ const Game = (function () {
         state.twoPlayer = !!options.twoPlayer && !state.contest;
         state.online = options.online && !state.contest ? options.online : null;
         state.endSent = false;
+        state.pendingChoices = [];
         state.home = player;
         state.twist = options.twist || null;
         // the daily challenge and challenge codes fix the difficulty (input.js locks the slider)
@@ -1655,7 +1693,7 @@ const Game = (function () {
         // Money spot: each shooter's makes from one chosen spot count double.
         // 0 = none. The AI rival picks its spot at random.
         player.moneySpot = options.moneySpot || 0;
-        rival.moneySpot = state.twoPlayer ? (options.moneySpot2 || 0) : state.online ? 0
+        rival.moneySpot = state.twoPlayer || state.online ? (options.moneySpot2 || 0)       // (online: the other player's own choice)
             : (state.practice ? 0 : 1 + Math.floor(Math.random() * SPOTS.length));
 
         state.mode = 'playing';
@@ -1770,7 +1808,7 @@ const Game = (function () {
         emit('overtime');
         if (hasMod('crunch')) giveLegendaries();       // Crunch Time: a free legendary now and at 30 seconds
         state.endSent = false;
-        if (!state.online) startPick();
+        startPick();                    // (online both computers start this overtime pick themselves)
     }
 
     // forced (optional): the result whatever the score ('win' when the online opponent leaves)
@@ -1911,12 +1949,16 @@ const Game = (function () {
         if (state.contest && !state.buzzer && contestDone(player)) buzzer();
         if (state.buzzer) {
             if (ballsInPlay() === 0) endOfClock();
-        } else if (!state.practice && !state.contest && !state.online && state.refLeft === 0) {     // (no power-up picks online yet)
+        } else if (!state.practice && !state.contest && state.refLeft === 0 && !(state.online && state.online.role === 'guest')) {
+            // (online only the host's game decides when a pick comes, and tells the guest's)
             // the first pick comes early if you already made 2 shots
-            const makes = state.twoPlayer ? Math.max(player.made, rival.made) : player.made;
+            const makes = state.twoPlayer || state.online ? Math.max(player.made, rival.made) : player.made;
             const early = state.pickNumber === 0 && makes >= SETTINGS.earlyPickMakes &&
                 state.elapsed < SETTINGS.pickGapMin;
-            if (early || state.elapsed >= state.nextPickAt) startPick();
+            if (early || state.elapsed >= state.nextPickAt) {
+                startPick();
+                if (state.online) emit('pickstart', { n: state.pickNumber });
+            }
         }
     }
 
@@ -1936,7 +1978,7 @@ const Game = (function () {
         throwBall, applyCard, choosePick, opponentOf, setCourt, forcePick, clearBalls, quit, pause, resume, tutorialMoneySpot, seededRandom,
         timeLeftFor, clockRunning, canShoot, windFor, slipFor, stormFor, viewLooks, meterSpeed, meterBands, meterMods,
         rerollPick, useModifier, hasMod, makeAllPermanent, spotList, contestDone,
-        remoteShot, remoteResult, syncClock, beginOvertime, finish
+        remoteShot, remoteResult, syncClock, beginOvertime, finish, remotePick, remoteChoose
     };
     return api;
 })();

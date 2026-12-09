@@ -149,8 +149,8 @@ const Menus = (function () {
     }
     $('online-code').addEventListener('input', (e) => { e.target.value = Net.cleanCode(e.target.value); });
     $('online-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('online-join').click(); });
-    $('online-host').addEventListener('click', (e) => { e.target.blur(); Net.host($('online-name').value); });
-    $('online-join').addEventListener('click', (e) => { e.target.blur(); Net.join($('online-code').value, $('online-name').value); });
+    $('online-host').addEventListener('click', (e) => { e.target.blur(); Net.host($('online-name').value, moneySpot()); });
+    $('online-join').addEventListener('click', (e) => { e.target.blur(); Net.join($('online-code').value, $('online-name').value, moneySpot()); });
     $('online-leave').addEventListener('click', (e) => { e.target.blur(); Net.leave(); });
     $('online-wave').addEventListener('click', (e) => { e.target.blur(); if (Net.send({ t: 'wave' })) showToast('You waved', 'buff'); });
     for (const court of Courts.LIST) $('online-court').add(new Option(`${court.name} (${court.difficulty})`, court.id));

@@ -11,9 +11,15 @@
 //   - The host runs the clock (sent every second, the guest follows it),
 //     chose home court and the Money Rack, and decides overtime and the
 //     final result once both clocks are done and every ball has landed.
-// No power-ups yet (both see the same cards in a later step), no pause (the
-// other player's game goes on), and no gold, XP or leaderboard entries, so
-// nobody can farm them.
+//   - Power-up picks: the host's game decides when a pick comes and tells
+//     the guest's. Both deal the same cards from the match's seed (the
+//     host's first), each person chooses on their own screen, the choice is
+//     sent across, and both games give out both players' cards in the same
+//     order, so every sabotage, Shield and Double lands the same on both.
+//   - Both play on the host's difficulty, and the guest's crowd meter
+//     follows the host's (sent with the clock), so the green windows match.
+// No pause (the other player's game goes on), and no gold, XP or
+// leaderboard entries, so nobody can farm them.
 
 const Online = (function () {
     const MATCH_SECONDS = 120;
@@ -25,7 +31,7 @@ const Online = (function () {
     let iWant = false, theyWant = false;    // rematch
 
     const isHost = () => Net.state.role === 'host';
-    const inMatch = () => !!Game.state.online && (Game.state.mode === 'playing' || Game.state.mode === 'paused');
+    const inMatch = () => !!Game.state.online && (Game.state.mode === 'playing' || Game.state.mode === 'paused' || Game.state.mode === 'picking');
 
     // A position relative to your own hoop (the other computer puts it on its copy of your hoop)
     function fromHoop(pos) {
@@ -41,7 +47,8 @@ const Online = (function () {
             t: 'start', court: court, seed: Math.floor(Math.random() * Game.SEED_RANGE),
             home: Math.random() < 0.5 ? 'host' : 'guest',              // the coin flip for home court
             moneyRackAt: MATCH_SECONDS * (0.35 + Math.random() * 0.4),  // when the surprise Money Rack comes
-            length: MATCH_SECONDS
+            length: MATCH_SECONDS,
+            difficulty: getDifficultySettings().name                  // both play on the host's difficulty
         };
         Net.send(m);
         launch(m);
@@ -57,7 +64,8 @@ const Online = (function () {
         Game.start({
             mode: 'online', online: { role: Net.state.role }, court: m.court, seed: m.seed,
             home: homeIsMe ? 'player' : 'rival', moneyRackAt: m.moneyRackAt, length: m.length,
-            rivalName: Net.state.them, moneySpot: Cards.getSave().moneySpot || 3
+            rivalName: Net.state.them, moneySpot: Net.state.myMoney, moneySpot2: Net.state.theirMoney,
+            difficulty: ['Easy', 'Medium', 'Hard'].indexOf(m.difficulty) >= 0 ? m.difficulty : 'Medium'
         });
         showBanner('HOME COURT: ' + (homeIsMe ? 'YOU' : Net.state.them.toUpperCase()), 'overtime');
         clearInterval(clockTimer);
@@ -65,7 +73,7 @@ const Online = (function () {
     }
     function sendClock() {
         if (!inMatch()) { clearInterval(clockTimer); return; }
-        if (!Game.state.buzzer) Net.send({ t: 'clock', timeLeft: Game.state.timeLeft, overtime: Game.state.overtime });
+        if (!Game.state.buzzer && Game.state.mode === 'playing') Net.send({ t: 'clock', timeLeft: Game.state.timeLeft, overtime: Game.state.overtime, fans: Game.state.fans });
     }
 
     // ---------- Your shots and results go to the other computer ----------
@@ -88,13 +96,26 @@ const Online = (function () {
             else Net.send({ t: 'done', score: Game.player.score });
         }
         if (name === 'gameover') clearInterval(clockTimer);
+        // power-up picks: the host's game starts each one; your choice goes across
+        if (name === 'pickstart') Net.send({ t: 'pick', n: d.n });
+        if (name === 'chose' && d.shooter === Game.player) {
+            Net.send({ t: 'chose', n: Game.state.pickNumber, slot: d.slots[0] });
+            const pick = Game.state.pick;
+            if (pick && !pick.done.rival) document.getElementById('pick-title').textContent = `Waiting for ${Net.state.them} to pick...`;
+        }
+        // what the other player picked
+        if (name === 'powerup' && d.user === Game.rival) {
+            showToast(`${Game.rival.name} picked ${d.card.name}` + (d.card.side === 'sabotage' ? ' on you!' : ''), d.card.side);
+        }
     });
 
     // ---------- The other computer's messages ----------
     Net.on('start', (m) => { if (!isHost()) launch(m); });
     Net.on('shot', (m) => { if (inMatch()) Game.remoteShot(m); });
     Net.on('result', (m) => { if (inMatch()) Game.remoteResult(m); });
-    Net.on('clock', (m) => { if (inMatch()) Game.syncClock(m.timeLeft, m.overtime); });
+    Net.on('clock', (m) => { if (inMatch()) Game.syncClock(m.timeLeft, m.overtime, m.fans); });
+    Net.on('pick', (m) => { if (!isHost() && inMatch()) Game.remotePick(m.n); });
+    Net.on('chose', (m) => { if (Game.state.online) Game.remoteChoose(m.n, m.slot); });
     Net.on('done', (m) => { if (isHost() && inMatch()) { guestScore = m.score; decide(); } });
     Net.on('overtime', () => { if (!isHost() && inMatch()) Game.beginOvertime(); });
     Net.on('end', (m) => { if (!isHost() && inMatch()) Game.finish(undefined, m.hostScore); });

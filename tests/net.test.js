@@ -25,19 +25,20 @@ check('names: a blank name gets a stand-in', Net.cleanName('   ', 'Host') === 'H
 
 // ---------- Messages from the other computer ----------
 const ok = (m) => Net.checkMessage(m) !== null;
-check('messages: a hello is accepted', ok({ t: 'hello', name: 'Sam', protocol: 1 }));
+check('messages: a hello is accepted', ok({ t: 'hello', name: 'Sam', protocol: 1, money: 3 }));
+check('messages: a hello without the money spot is ignored (an older game)', !ok({ t: 'hello', name: 'Sam', protocol: 1 }));
 check('messages: ping, pong, wave and bye are accepted', ok({ t: 'ping', at: 5 }) && ok({ t: 'pong', at: 5 }) && ok({ t: 'wave' }) && ok({ t: 'bye' }));
 check('messages: an unknown type is ignored', !ok({ t: 'giveMeGold', amount: 9999 }));
-check('messages: a missing field is ignored', !ok({ t: 'hello', name: 'Sam' }) && !ok({ t: 'ping' }));
-check('messages: a field of the wrong kind is ignored', !ok({ t: 'hello', name: 42, protocol: 1 }) && !ok({ t: 'ping', at: 'soon' }));
+check('messages: a missing field is ignored', !ok({ t: 'hello', name: 'Sam', money: 3 }) && !ok({ t: 'ping' }));
+check('messages: a field of the wrong kind is ignored', !ok({ t: 'hello', name: 42, protocol: 1, money: 3 }) && !ok({ t: 'ping', at: 'soon' }));
 check('messages: not-a-number is ignored', !ok({ t: 'ping', at: NaN }) && !ok({ t: 'ping', at: Infinity }));
 check('messages: non-objects are ignored', !ok(null) && !ok('hello') && !ok(7) && !ok([{ t: 'wave' }]));
 check('messages: an object without a type is ignored', !ok({ name: 'Sam' }));
 check('messages: inherited names are not types', !ok({ t: 'toString' }) && !ok({ t: 'constructor' }));
-check('messages: a huge message is ignored', !ok({ t: 'hello', name: 'x'.repeat(10000), protocol: 1 }));
+check('messages: a huge message is ignored', !ok({ t: 'hello', name: 'x'.repeat(10000), protocol: 1, money: 3 }));
 
 // ---------- Match messages ----------
-const start = { t: 'start', court: 'ymca', seed: 2176782335, home: 'host', moneyRackAt: 61.5, length: 120 };
+const start = { t: 'start', court: 'ymca', seed: 2176782335, home: 'host', moneyRackAt: 61.5, length: 120, difficulty: 'Hard' };
 check('match: a start with the biggest seed is accepted', ok(start));
 check('match: a shot is accepted', ok({ t: 'shot', id: 1, spot: 3, points: 2, pos: [0.1, 2.1, 5.2], vel: [0, 4.5, -6.1], wind: [0.3, 0, 0] }));
 check('match: a shot with a broken position is ignored', !ok({ t: 'shot', id: 1, spot: 3, points: 2, pos: [0, 2], vel: [0, 4, -6], wind: [0, 0, 0] }) &&
@@ -45,8 +46,11 @@ check('match: a shot with a broken position is ignored', !ok({ t: 'shot', id: 1,
     !ok({ t: 'shot', id: 1, spot: 3, points: 2, pos: [0, 2, 5], vel: [0, 4, 1e9], wind: [0, 0, 0] }));
 check('match: a result is accepted', ok({ t: 'result', id: 1, make: true, swish: false, bank: false, airball: false, points: 2, score: 14 }));
 check('match: a result with a made-up kind of make is ignored', !ok({ t: 'result', id: 1, make: 'yes', swish: false, bank: false, airball: false, points: 2, score: 14 }));
-check('match: clock, done, overtime, end and rematch are accepted', ok({ t: 'clock', timeLeft: 88.2, overtime: false }) &&
+check('match: a start without the difficulty is ignored (an older game)', !ok(Object.assign({}, start, { difficulty: undefined })));
+check('match: clock, done, overtime, end and rematch are accepted', ok({ t: 'clock', timeLeft: 88.2, overtime: false, fans: -0.4 }) &&
     ok({ t: 'done', score: 40 }) && ok({ t: 'overtime' }) && ok({ t: 'end', hostScore: 40, guestScore: 31 }) && ok({ t: 'rematch' }));
 check('match: an absurd number is ignored', !ok({ t: 'done', score: 1e12 }));
+check('picks: a pick and a choice are accepted', ok({ t: 'pick', n: 2 }) && ok({ t: 'chose', n: 2, slot: 'sabotage' }));
+check('picks: a choice without its pick number is ignored', !ok({ t: 'chose', slot: 'buff' }));
 
 finish();

@@ -170,7 +170,7 @@ const Settings = (function () {
         // the difficulty is chosen between matches (and a daily challenge fixes it)
         const mode = Game.state.mode, inMatch = mode === 'paused' || mode === 'playing';
         const slider = $('difficulty-slider');
-        $('set-diff-note').textContent = slider.disabled ? 'Set by the challenge you are playing.'
+        $('set-diff-note').textContent = slider.disabled ? 'Set for this match (a challenge, or the host of an online match).'
             : inMatch ? 'You can change it between matches.' : 'Harder: a faster meter, a smaller green window, a better rival.';
         if (inMatch && !slider.disabled) { slider.disabled = true; slider.dataset.lockedHere = '1'; }
         if (fromPause) $('pause-overlay').style.display = 'none';
