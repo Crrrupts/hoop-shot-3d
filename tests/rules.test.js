@@ -139,8 +139,9 @@ quietStart();
 check('the green zone shows by default', Game.zoneVisible(player));
 player.effects.blind = { level: 1, left: 3 };
 check('Blind Meter hides it', !Game.zoneVisible(player));
-player.effects.sweet = { level: 1, left: 3 };
-check('Sweet Spot shows it anyway', Game.zoneVisible(player));
+state.showZone = true;
+check('the sandbox "show green zone" box shows it anyway', Game.zoneVisible(player));
+state.showZone = false;
 globalThis.getDifficultySettings = () => ({ name: 'Hard', chargeSpeed: 110 });
 quietStart();
 check('Hard hides the green zone', !Game.zoneVisible(player));
@@ -208,8 +209,6 @@ for (let i = 0; i < 500; i++) {
     if (PowerUps.rollCard('buff', row, 'rare').rarity === 'epic') sidesOk = false;
 }
 check('left card is always a buff, right card a sabotage, rarity cap works', sidesOk);
-check('22 power-ups: 12 buffs and 10 sabotages (the 20 originals, Blind Meter and the placeholder mythic)', PowerUps.LIST.length === 22 &&
-    PowerUps.LIST.filter((c) => c.side === 'buff').length === 12);
 const blind = PowerUps.byId('blind');
 check('Blind Meter is a rare sabotage that lasts 3 shots', blind.side === 'sabotage' && blind.rarity === 'rare' && blind.kind === 'shots' && blind.amount === 3);
 let blindOffered = false;
@@ -342,6 +341,108 @@ Game.applyCard(card('fog'), player);
 Game.applyCard({ id: 'wipeout', name: 'Wipeout', side: 'sabotage', rarity: 'legendary', kind: 'instant' }, player);
 check('Wipeout removes all of the opponent\'s power-ups (sabotages on them stay)',
     Object.keys(rival.effects).join() === 'fog', Object.keys(rival.effects).join());
+
+// ---------- v2 cards: commons ----------
+// every card has what the pick screen needs, and the right count per rarity
+function countOf(side, rarity) { return PowerUps.LIST.filter((c) => c.side === side && c.rarity === rarity && !c.placeholder).length; }
+check('every card has an id, name, rarity, side and text', PowerUps.LIST.every((c) => c.id && c.name && c.text &&
+    PowerUps.RARITIES.includes(c.rarity) && (c.side === 'buff' || c.side === 'sabotage')));
+check('card ids are all different', new Set(PowerUps.LIST.map((c) => c.id)).size === PowerUps.LIST.length);
+check('10 common boosts and 10 common sabotages', countOf('buff', 'common') === 10 && countOf('sabotage', 'common') === 10,
+    countOf('buff', 'common') + ' / ' + countOf('sabotage', 'common'));
+check('pick card text is short enough to fit the card (80 letters at most)', PowerUps.LIST.every((c) => c.placeholder || c.text.length <= 80),
+    PowerUps.LIST.filter((c) => c.text.length > 80).map((c) => c.id).join());
+
+// a bank shot's points, with and without Bank Shots (a make from spot 3, no streak)
+quietStart();
+check('Bank Shots: bank makes +2 for the next 3 shots', (() => {
+    const plain = Game.pointsFor(player, 2, { bank: true }, 3);
+    Game.applyCard(card('bank'), player);
+    const ball = Game.throwBall(player, 5, 0, 0, 0);            // the shot carries the bonus from the throw
+    const banked = Game.pointsFor(player, 2, { bank: true }, 3, ball);
+    const swish = Game.pointsFor(player, 2, { swish: true }, 3, ball);
+    return plain === 2 && banked === 4 && swish === 2 && player.effects.bank.left === 2;
+})());
+quietStart();
+const greenPlain = Game.greenZone(player, 0, 0);
+Game.applyCard(card('green'), player);
+const greenBig = Game.greenZone(player, 0, 0);
+check('Green Window: the green zone is 20% bigger', Math.abs((greenBig.hi - greenBig.lo) / (greenPlain.hi - greenPlain.lo) - 1.2) < 0.01,
+    ((greenBig.hi - greenBig.lo) / (greenPlain.hi - greenPlain.lo)).toFixed(3));
+let greenOk = true;
+for (const p of [greenBig.lo + 0.1, greenBig.hi - 0.1]) { quietStart(); Game.applyCard(card('green'), player); Game.shoot(p, 0, 0); run(4); if (player.made !== 1) greenOk = false; }
+check('...and a release anywhere in the bigger zone still goes in', greenOk);
+quietStart();
+Game.applyCard(card('squeeze'), player);        // on the rival
+const squeezed = Game.greenZone(rival, 0, 0), rivalPlain = (() => { const z = Game.aimZone(rival, 0, 0); return z.hi - z.lo; })();
+check('Squeeze: their green zone is 20% smaller for 5 shots', Math.abs((squeezed.hi - squeezed.lo) / rivalPlain - 0.8) < 0.01 && rival.effects.squeeze.left === 5);
+quietStart();
+Game.applyCard(card('rim'), player);
+run(0.1);
+check('Bigger Rim: 15% larger for 15 seconds', Math.abs(player.hoop.rimScale - 1.15) < 1e-9);
+run(15.1);
+check('...then back to normal', player.hoop.rimScale === 1);
+quietStart();
+Game.applyCard(card('steady'), player);
+check('Steady Hands: the meter charges 20% slower for 5 shots', Math.abs(Game.meterSpeed(player) - 0.8) < 1e-9 && player.effects.steady.left === 5);
+Game.applyCard(card('fast'), rival);            // the rival uses Fast Meter on you
+check('...and Fast Meter makes it 30% faster', Math.abs(Game.meterSpeed(player) - 0.8 * 1.3) < 1e-9);
+quietStart();
+Game.applyCard(card('swish'), player);
+check('Swish Bonus: swishes +1 for 15 seconds', Game.pointsFor(player, 2, { swish: true }, 3) === 3 && Game.pointsFor(player, 2, {}, 3) === 2);
+Game.start({ freeSpots: true, rival: noCards, length: 120, moneySpot: 5 });
+state.nextPickAt = Infinity;
+const fansBefore = state.fans;
+Game.applyCard(card('crowdpop'), player);
+check('Crowd Pop: your fan meter moves 15% of the way toward you', Math.abs(state.fans - fansBefore - 0.3) < 1e-9);
+const fansMid = state.fans;
+Game.applyCard(card('boo'), rival);             // the rival boos you
+check('Boo Birds: their fan meter drops 15-20%', fansMid - state.fans >= 0.3 - 1e-9 && fansMid - state.fans <= 0.4 + 1e-9);
+state.freeSpots = false;
+player.spot = 2; player.spotShots = 3;
+Game.applyCard(card('spotskip'), player);
+check('Spot Skip: moves you to your money spot with 5 fresh shots', player.spot === 5 && player.spotShots === 0);
+Game.applyCard(card('offspot'), rival);         // the rival moves you
+check('Off Spot: moves them to the spot farthest from their money spot', player.spot === 1);
+quietStart();
+Game.applyCard(card('calm'), player);
+Game.setCourt('boardwalk');
+state.wind[0] = 0.3;
+check('Calm Weather: no wind on your shots (the rival still has it)', Game.windFor(player)[0] === 0 && Game.windFor(rival)[0] === 0.3);
+Game.setCourt('rooftop');
+check('...and no rain shake', Game.aimShake(player) === 0 && Game.aimShake(rival) > 0);
+Game.setCourt('home');
+quietStart();
+playerShot(true);
+Game.applyCard(card('foot'), rival);            // on you
+playerShot(true); playerShot(true); playerShot(true);
+const footScore = player.score;
+playerShot(true);
+check('Foot on the Line: the next 3 makes are worth 1 less, then normal', footScore === 2 + 2 + 2 + 3 && player.score === footScore + 4,
+    'scores ' + footScore + ', ' + player.score);
+quietStart();
+Game.applyCard(card('butter'), rival);          // on you
+Game.shoot(goodPower(player), 0, 0);
+run(4);
+check('Butterfingers: the next shot slips out weak, even in the green', player.attempts === 1 && player.made === 0 && !PowerUps.has(player, 'butter'));
+Game.shoot(goodPower(player), 0, 0);
+run(4);
+check('...only that shot', player.made === 1);
+quietStart();
+Game.applyCard(card('delay'), rival);           // on you
+Game.shoot(goodPower(player), 0, 0);
+run(0.5);
+const heldAt = player.attempts;
+run(0.5);
+check('Delay: the ball leaves a moment after the release', heldAt === 0 && player.attempts === 1);
+Game.shoot(goodPower(player), 0, 0); run(1);
+Game.shoot(goodPower(player), 0, 0); run(1);
+Game.shoot(goodPower(player), 0, 0);
+check('...for 3 shots, then normal again', player.attempts === 4 && !PowerUps.has(player, 'delay'));
+quietStart();
+Game.applyCard(card('flashlight'), player);     // on the rival
+check('Flashlight: shows on their screen only, for 2 shots', Game.viewLooks(rival).includes('flashlight') && Game.viewLooks(player).length === 0 &&
+    rival.effects.flashlight.left === 2);
 
 quietStart({ length: 60 });
 Game.applyCard(card('freeze'), player);

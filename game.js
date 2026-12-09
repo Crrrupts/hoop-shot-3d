@@ -430,9 +430,10 @@ const Game = (function () {
     }
 
     // Is the green zone drawn on a shooter's meter? Always, except on Hard
-    // and while the Blind Meter sabotage is on them. The Sweet Spot card shows it anyway.
+    // and while the Blind Meter sabotage is on them. The placeholder mythic
+    // (and the sandbox's "show green zone" box) shows it anyway.
     function zoneVisible(shooter) {
-        if (PU.has(shooter, 'sweet') || PU.has(shooter, 'placeholder')) return true;
+        if (PU.has(shooter, 'placeholder') || (shooter === player && state.showZone)) return true;
         return difficulty().name !== 'Hard' && !PU.has(shooter, 'blind');
     }
 
@@ -456,7 +457,7 @@ const Game = (function () {
     // Headband gear steadies it. The aim is always exactly where the
     // crosshair is drawn, so nothing about a shot is left to chance.
     function aimShake(shooter) {
-        const pixels = (PU.has(shooter, 'shaky') ? 16 : 0) + slipFor(shooter) * 250;
+        const pixels = 16 * PU.power(shooter, 'shaky') + slipFor(shooter) * 250;
         return pixels * (shooter === player ? gear().wobbleScale : 1);
     }
 
@@ -511,7 +512,21 @@ const Game = (function () {
             const cut = (hi - lo) * SETTINGS.fans.shrink / 2;
             lo += cut; hi -= cut;
         }
+        // green window cards: bigger (+power) or smaller (-power), around its middle
+        const scale = greenScale(shooter);
+        if (scale !== 1) {
+            const middle = (lo + hi) / 2, half = (hi - lo) / 2 * scale;
+            lo = middle - half; hi = middle + half;
+        }
         return { lo: Math.max(0, lo), hi: Math.min(100, hi) };
+    }
+    // How much the green window cards stretch a shooter's green zone (1 = normal)
+    const GREEN_BIGGER = ['green'], GREEN_SMALLER = ['squeeze'];
+    function greenScale(shooter) {
+        let scale = 1;
+        for (const id of GREEN_BIGGER) scale += PU.power(shooter, id);
+        for (const id of GREEN_SMALLER) scale -= PU.power(shooter, id);
+        return Math.max(0.2, scale);
     }
 
     // ---------- Scoring ----------
@@ -533,19 +548,29 @@ const Game = (function () {
     // streak already includes this make.
     // spot (optional) is where the shot was taken from: makes from the shooter's
     // money spot count double.
-    function pointsFor(shooter, basePoints, info, spot) {
+    // ball (optional): what the shot carried from the moment it was thrown
+    // (ball.perks, see throwBall), e.g. { bank: 2 } from Bank Shots.
+    function pointsFor(shooter, basePoints, info, spot, ball) {
+        const perks = (ball && ball.perks) || {};
+        info = info || {};
         let base = basePoints;
         if (PU.has(shooter, 'money')) base = Math.max(base, 3);         // Moneyball
         if (PU.has(shooter, 'placeholder')) base = Math.max(base, 3);   // the placeholder mythic
         const tier = heatTier(shooter);
         let points = tier ? base * tier.multiplier + tier.bonus : base;
-        if (info && info.bank) points += PU.power(shooter, 'glass');    // Glass Cleaner
+        // + bonuses
+        if (info.bank) points += perks.bank || 0;                       // Bank Shots
+        if (info.swish) points += PU.power(shooter, 'swish');           // Swish Bonus
+        // x multipliers
         if (PU.has(shooter, 'golden')) points *= 2;                     // Golden Ball
         if (state.moneyRack > 0) points *= 2;                           // Money Rack bonus round
         if (spot && spot === shooter.moneySpot) points *= 2;            // the shooter's money spot
         // the doubles multiply together (Inferno x Golden Ball x Money Rack x money
         // spot could reach 64), so a single basket is capped
-        return Math.min(points, SETTINGS.maxBasket);
+        points = Math.min(points, SETTINGS.maxBasket);
+        // - penalties last
+        if (PU.has(shooter, 'foot')) points = Math.max(1, points - PU.power(shooter, 'foot'));    // Foot on the Line
+        return points;
     }
 
     function showScores() {
@@ -615,8 +640,9 @@ const Game = (function () {
         setStreak(shooter, shooter.streak + 1);
         shooter.combo++;
         shooter.bestCombo = Math.max(shooter.bestCombo, shooter.combo);
-        const points = pointsFor(shooter, ball.points, info, ball.spot);
+        const points = pointsFor(shooter, ball.points, info, ball.spot, ball);
         PU.useOne(shooter, 'golden');
+        PU.countDown(shooter, 'makes');             // "next N makes" effects lose one
         shooter.score += points;
         // the fan meter: a make pulls the crowd, more for a swish, a three, or a run
         const fan = SETTINGS.fans;
@@ -706,9 +732,11 @@ const Game = (function () {
             shooter.balls.length < SETTINGS.maxBalls;
     }
 
-    function launchBall(shooter, pos, vel, points, bonus) {
+    // perks (optional): what the shot carries for scoring, from the moment it is thrown (see shotPerks)
+    function launchBall(shooter, pos, vel, points, bonus, perks) {
         const ball = Physics.createBall(shooter.hoop, shooter);
         ball.points = points;
+        ball.perks = perks || {};
         ball.bonus = !!bonus;
         ball.resolved = false;          // becomes true once it counts as a make or a miss
         ball.wind = windFor(shooter);   // the wind on this court at the moment of release stays with the ball
@@ -722,16 +750,24 @@ const Game = (function () {
         return ball;
     }
 
+    // What a shot carries from the moment it is thrown, for scoring later
+    // (the "next N shots" cards are used up by then): Bank Shots' bonus
+    function shotPerks(shooter) {
+        return { bank: PU.power(shooter, 'bank') };
+    }
+
     // Throw from the shooter's current spot. A new ball is ready right away,
     // so several balls can be in the air at once.
     function throwBall(shooter, power, aimX, aimY, wobble) {
+        if (PU.has(shooter, 'butter')) power *= 0.6;            // Butterfingers: the ball slips out weak
         const pos = spotPosition(shooter.spot, shooter);
         const vel = shotVelocity(shooter.spot, power, aimX, aimY, wobble);
         const points = SPOTS[shooter.spot - 1].points;
-        const ball = launchBall(shooter, pos, vel, points, false);
+        const perks = shotPerks(shooter);
+        const ball = launchBall(shooter, pos, vel, points, false, perks);
         // Double Ball: a second ball follows the same path a moment later
         if (PU.has(shooter, 'doubleball')) {
-            shooter.pending.push({ delay: 0.18, pos: pos, vel: vel, points: points });
+            shooter.pending.push({ delay: 0.18, pos: pos, vel: vel, points: points, perks: perks });
         }
         ball.spot = shooter.spot;
         shooter.attempts++;
@@ -771,12 +807,19 @@ const Game = (function () {
     function shoot2(power, aimX, aimY) {
         if (state.twoPlayer) shootAs(rival, power, aimX, aimY);
     }
-    function shootAs(shooter, power, aimX, aimY) {
-        if (!canShoot(shooter)) return;
+    // afterDelay: true when a shot held back by the Delay sabotage finally goes
+    function shootAs(shooter, power, aimX, aimY, afterDelay) {
+        if (!canShoot(shooter) || shooter.held) return;
+        // Delay sabotage: the ball leaves a moment after the release (see update)
+        if (!afterDelay && PU.has(shooter, 'delay')) {
+            shooter.held = { power: power, aimX: aimX, aimY: aimY, wait: PU.power(shooter, 'delay') };
+            return;
+        }
         if (shooter === player && state.freeSpots) player.spot = inputSpot();
         // A release in the green zone always goes in (see surePower).
         // Nothing here is random: the same power and aim give the same throw.
-        const zone = greenZone(shooter, aimX, aimY);
+        // (Butterfingers: no green this shot, it slips out weak)
+        const zone = PU.has(shooter, 'butter') ? null : greenZone(shooter, aimX, aimY);
         if (zone && power >= zone.lo && power <= zone.hi) {
             // use the same rounded aim the zone was worked out for
             aimX = Math.round(aimX * 50) / 50;
@@ -822,6 +865,13 @@ const Game = (function () {
         if (!rival.ai || state.practice || !canShoot(rival)) return;
         rival.ai.timer -= dt;
         if (rival.ai.timer > 0) return;
+        // Delay sabotage: wait a moment before this shot
+        if (PU.has(rival, 'delay') && !rival.ai.delayed) {
+            rival.ai.delayed = true;
+            rival.ai.timer = PU.power(rival, 'delay');
+            return;
+        }
+        rival.ai.delayed = false;
         rival.ai.timer = rival.ai.pace * randomBetween(0.8, 1.2);
 
         // the power range that scores on this court's normal rim with no wind
@@ -997,14 +1047,41 @@ const Game = (function () {
             target.streak = 0;
         } else if (card.id === 'wipeout') {
             PU.removeBuffs(target);             // all their active power-ups are gone
+        } else if (card.id === 'crowdpop') {
+            pullFans(target, card.power * scale);           // 15% of the meter is 0.3 (it runs -1..1)
+        } else if (card.id === 'boo') {
+            // 15-20% of the meter away from them
+            pullFans(user, (card.power + (Math.random() - 0.5) * 0.1) * scale);
+        } else if (card.id === 'spotskip') {
+            if (target.moneySpot) moveToSpot(target, target.moneySpot);
+            else hud('showToast', 'No money spot this game', 'buff');
+        } else if (card.id === 'offspot') {
+            moveToSpot(target, farthestSpot(target.moneySpot || target.spot));
         }
     }
 
+    // Move a shooter to a spot, with 5 fresh shots there (Spot Skip, Off Spot)
+    function moveToSpot(shooter, spot) {
+        shooter.spot = spot;
+        shooter.spotShots = 0;
+        emit('spot', { shooter: shooter });
+        if (shooter === player) showSpot();
+    }
+    // The spot farthest along the arc from spot `from` (from the middle: the left corner)
+    function farthestSpot(from) {
+        let best = 1;
+        for (let s = 1; s <= SPOTS.length; s++) if (Math.abs(s - from) > Math.abs(best - from)) best = s;
+        return best;
+    }
+
+    const RIM_BIGGER = ['rim', 'wide'];         // cards that make your rim bigger by their power
     // Turn a shooter's active effects into changes to their hoop
     function updateHoop(shooter, dt) {
         const hoop = shooter.hoop;
         // rim cards: +power bigger or -power smaller (kept between half size and 2.5x)
-        const cards = Math.max(0.5, Math.min(2.5, (1 + PU.power(shooter, 'wide')) * (1 - PU.power(shooter, 'tiny'))));
+        let grow = 1;
+        for (const id of RIM_BIGGER) grow += PU.power(shooter, id);
+        const cards = Math.max(0.5, Math.min(2.5, grow * (1 - PU.power(shooter, 'tiny'))));
         hoop.rimScale = state.court.rules.rimScale * (shooter === player ? gear().rimScale : 1) * cards;
         hoop.slippery = PU.has(shooter, 'slippery');
         let target = 0;
@@ -1092,7 +1169,7 @@ const Game = (function () {
             s.spotStats = SPOTS.map(() => ({ made: 0, attempts: 0 }));
             s.score = 0; s.streak = 0; s.bestStreak = 0; s.made = 0; s.attempts = 0; s.combo = 0; s.bestCombo = 0; s.cardsUsed = [];
             s.balls = []; s.pending = []; s.effects = {}; s.queue = []; s.received = [];
-            s.hoopClock = 0; s.cooldown = 0; s.clockCut = 0;
+            s.hoopClock = 0; s.cooldown = 0; s.clockCut = 0; s.held = null;
             s.hoop.offset[0] = 0; s.hoop.slippery = false;
         }
         applyCourtRules();
@@ -1175,7 +1252,7 @@ const Game = (function () {
         for (const throwLater of shooter.pending) {
             throwLater.delay -= dt;
             if (throwLater.delay <= 0) {
-                launchBall(shooter, throwLater.pos, throwLater.vel, throwLater.points, true);
+                launchBall(shooter, throwLater.pos, throwLater.vel, throwLater.points, true, throwLater.perks);
             }
         }
         shooter.pending = shooter.pending.filter((t) => t.delay > 0);
@@ -1320,6 +1397,12 @@ const Game = (function () {
 
         player.cooldown -= dt;
         rival.cooldown -= dt;
+        // shots held back by the Delay sabotage go when their wait is over
+        for (const s of [player, rival]) {
+            if (!s.held) continue;
+            s.held.wait -= dt;
+            if (s.held.wait <= 0) { const h = s.held; s.held = null; shootAs(s, h.power, h.aimX, h.aimY, true); }
+        }
         if (state.freeSpots && player.spot !== inputSpot()) { player.spot = inputSpot(); showSpot(); }   // sandbox: A / D
         updateHoop(player, dt);
         updateHoop(rival, dt);

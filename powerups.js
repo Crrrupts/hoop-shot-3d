@@ -25,21 +25,34 @@ const PowerUps = (function () {
     //   changes what you see is turned into a lower chance, like Fog Machine).
     // Picking a card you already have adds its amount and power again and raises its level.
     const LIST = [
-        // ----- Buffs (help the player who picks them) -----
-        { id: 'steady',   name: 'Steady Hands',  side: 'buff', rarity: 'common',    kind: 'game', power: 0.2, ai: 0.03,
-          text: 'Your power meter charges 20% slower for the rest of the game' },
-        { id: 'sweet',    name: 'Sweet Spot',    side: 'buff', rarity: 'common',    kind: 'shots', amount: 3, ai: 0.10,
-          text: 'Your green power zone shows for 3 shots, even on Hard or under Blind Meter' },
-        { id: 'guide',    name: 'Guide Line',    side: 'buff', rarity: 'common',    kind: 'shots', amount: 3, ai: 0.10,
-          text: 'A golden dot shows where to aim for your next 3 shots' },
-        { id: 'glass',    name: 'Glass Cleaner', side: 'buff', rarity: 'common',    kind: 'game', power: 1,
-          text: 'Bank shots are worth +1 for the rest of the game' },
+        // ===== BOOSTS (help the player who picks them) =====
+        // ----- Common boosts -----
+        { id: 'bank',     name: 'Bank Shots',    side: 'buff', rarity: 'common', kind: 'shots', amount: 3, power: 2,
+          text: 'Bank shots are worth +2 for your next 3 shots' },
+        { id: 'green',    name: 'Green Window',  side: 'buff', rarity: 'common', kind: 'shots', amount: 5, power: 0.2, ai: 0.05,
+          text: 'Your green window is 20% bigger for 5 shots' },
+        { id: 'rim',      name: 'Bigger Rim',    side: 'buff', rarity: 'common', kind: 'time', amount: 15, power: 0.15,
+          text: 'Your rim is 15% larger for 15 seconds' },
+        { id: 'second',   name: 'Second Chance', side: 'buff', rarity: 'common', kind: 'charges', amount: 1,
+          text: 'Your next miss does not break your streak' },
+        { id: 'steady',   name: 'Steady Hands',  side: 'buff', rarity: 'common', kind: 'shots', amount: 5, power: 0.2, ai: 0.04,
+          text: 'Your meter charges 20% slower for 5 shots' },
+        { id: 'guide',    name: 'Guide Line',    side: 'buff', rarity: 'common', kind: 'shots', amount: 3, ai: 0.10,
+          text: 'A golden aim dot for your next 3 shots' },
+        { id: 'swish',    name: 'Swish Bonus',   side: 'buff', rarity: 'common', kind: 'time', amount: 15, power: 1,
+          text: 'Swishes are worth +1 for 15 seconds' },
+        { id: 'crowdpop', name: 'Crowd Pop',     side: 'buff', rarity: 'common', kind: 'instant', power: 0.3,
+          text: 'Your fan meter moves 15% toward your side' },
+        { id: 'spotskip', name: 'Spot Skip',     side: 'buff', rarity: 'common', kind: 'instant',
+          text: 'Move to your money spot (makes x2) right away' },
+        { id: 'calm',     name: 'Calm Weather',  side: 'buff', rarity: 'common', kind: 'time', amount: 15, calm: true,
+          text: 'No wind or rain on your shots for 15 seconds' },
+
+        // (old cards, replaced rarity by rarity)
         { id: 'golden',   name: 'Golden Ball',   side: 'buff', rarity: 'rare',      kind: 'charges', amount: 1,
           text: 'Your next make is worth double' },
         { id: 'hothand',  name: 'Hot Hand',      side: 'buff', rarity: 'rare',      kind: 'instant',
           text: 'Your streak jumps to 3 (instant Heating Up)' },
-        { id: 'second',   name: 'Second Chance', side: 'buff', rarity: 'rare',      kind: 'charges', amount: 1,
-          text: 'Your next miss does not break your streak' },
         { id: 'wide',     name: 'Wide Rim',      side: 'buff', rarity: 'epic',      kind: 'time', amount: 15, power: 0.2,
           text: 'Your rim is 20% wider for 15 seconds' },
         { id: 'doubleball', name: 'Double Ball', side: 'buff', rarity: 'epic',      kind: 'shots', amount: 1,
@@ -54,13 +67,30 @@ const PowerUps = (function () {
         { id: 'placeholder', name: 'Placeholder Mythic', side: 'buff', rarity: 'mythic', kind: 'game', placeholder: true,
           text: 'PLACEHOLDER (real mythics coming). Rest of the game: every make worth 3+, much wider green zone' },
 
-        // ----- Sabotages (hurt the opponent of the player who picks them) -----
-        { id: 'fast',     name: 'Fast Meter',    side: 'sabotage', rarity: 'common',    kind: 'shots', amount: 3, power: 0.3, ai: -0.08,
+        // ===== SABOTAGES (hurt the opponent of the player who picks them) =====
+        // ----- Common sabotages -----
+        { id: 'fast',     name: 'Fast Meter',    side: 'sabotage', rarity: 'common', kind: 'shots', amount: 3, power: 0.3, ai: -0.08,
           text: "Opponent's meter charges 30% faster for 3 shots" },
-        { id: 'shaky',    name: 'Shaky Hands',   side: 'sabotage', rarity: 'common',    kind: 'shots', amount: 3, ai: -0.10,
+        { id: 'shaky',    name: 'Shaky Hands',   side: 'sabotage', rarity: 'common', kind: 'shots', amount: 3, power: 1, ai: -0.10,
           text: "Opponent's aim wobbles for 3 shots" },
-        { id: 'heckler',  name: 'Heckler',       side: 'sabotage', rarity: 'common',    kind: 'shots', amount: 2, ai: -0.10,
+        { id: 'heckler',  name: 'Heckler',       side: 'sabotage', rarity: 'common', kind: 'shots', amount: 2, ai: -0.10,
           text: "A loud fan shakes the opponent's camera for their next 2 shots" },
+        { id: 'butter',   name: 'Butterfingers', side: 'sabotage', rarity: 'common', kind: 'shots', amount: 1,
+          text: 'Their next shot slips out weak' },
+        { id: 'squeeze',  name: 'Squeeze',       side: 'sabotage', rarity: 'common', kind: 'shots', amount: 5, power: 0.2, ai: -0.05,
+          text: 'Their green window is 20% smaller for 5 shots' },
+        { id: 'offspot',  name: 'Off Spot',      side: 'sabotage', rarity: 'common', kind: 'instant',
+          text: 'Moves them to the spot farthest from their money spot' },
+        { id: 'foot',     name: 'Foot on the Line', side: 'sabotage', rarity: 'common', kind: 'makes', amount: 3, power: 1,
+          text: 'Their next 3 makes are worth 1 less (never below 1)' },
+        { id: 'boo',      name: 'Boo Birds',     side: 'sabotage', rarity: 'common', kind: 'instant', power: 0.35,
+          text: 'Their fan meter drops 15-20%' },
+        { id: 'delay',    name: 'Delay',         side: 'sabotage', rarity: 'common', kind: 'shots', amount: 3, power: 0.75,
+          text: 'A short delay before each of their next 3 shots' },
+        { id: 'flashlight', name: 'Flashlight',  side: 'sabotage', rarity: 'common', kind: 'shots', amount: 2, look: 'flashlight', ai: -0.10,
+          text: 'A fan shines a flashlight at their screen for 2 shots' },
+
+        // (old cards, replaced rarity by rarity)
         { id: 'blind',    name: 'Blind Meter',   side: 'sabotage', rarity: 'rare',      kind: 'shots', amount: 3, ai: -0.10,
           text: "Hides the opponent's green power zone for 3 shots" },
         { id: 'tiny',     name: 'Tiny Rim',      side: 'sabotage', rarity: 'rare',      kind: 'time', amount: 15, power: 0.15,
@@ -210,10 +240,14 @@ const PowerUps = (function () {
     function level(shooter, id) {
         return shooter.effects[id] ? shooter.effects[id].level : 0;
     }
-    // How strong an effect is (e.g. 0.2 for "+20%"), 0 if the shooter does not have it
+    // How strong an effect is (e.g. 0.2 for "+20%"), 0 if the shooter does not have it.
+    // (An effect set by hand without a power, like a boss twist, uses the card's power.)
     function power(shooter, id) {
         const e = shooter.effects[id];
-        return e && e.power ? e.power : 0;
+        if (!e) return 0;
+        if (e.power !== undefined) return e.power;
+        const card = byId(id);
+        return card && card.power ? card.power * (e.level || 1) : 0;
     }
 
     // Use up one shot, make or charge of an effect. Returns true if the shooter had it.

@@ -636,12 +636,13 @@ const Menus = (function () {
     function applySandbox() {
         const inSandbox = Game.state.options.mode === 'sandbox' && Game.state.mode === 'playing';
         window.sandboxSlowMotion = inSandbox && $('sandbox-slow').checked;
+        Game.state.showZone = inSandbox && $('sandbox-zone').checked;      // "Show green zone (on Hard)"
         if (!inSandbox) return;
         const effects = Game.player.effects;
         for (const card of PowerUps.LIST) {
             if (card.kind === 'instant') continue;
             const wanted = sandbox.on[card.id] ||
-                (card.id === 'guide' && $('sandbox-arc').checked) || (card.id === 'sweet' && $('sandbox-zone').checked);
+                (card.id === 'guide' && $('sandbox-arc').checked);
             const lv = sandbox.levels[card.id] || 1;
             if (wanted) effects[card.id] = { level: lv, left: 99, power: (card.power || 0) * lv };
             else delete effects[card.id];

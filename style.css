@@ -1089,3 +1089,20 @@ body.replaying-small #rival-view-label { display: none; }
 .two-player #view-fx-0 { width: 399px; }
 #view-fx-1 { left: 401px; width: 399px; }
 #ui-layer:not(.two-player) #view-fx-1 { display: none; }
+
+/* Flashlight (common sabotage): a bright beam sweeping across the view */
+.view-fx.flashlight::before {
+    content: '';
+    position: absolute;
+    left: -30%;
+    top: -30%;
+    width: 160%;
+    height: 160%;
+    background: radial-gradient(circle at 50% 50%, rgba(255, 255, 240, 0.97) 0, rgba(255, 255, 220, 0.85) 9%, rgba(255, 255, 210, 0.25) 22%, transparent 34%);
+    animation: flashlight-sweep 2.4s ease-in-out infinite alternate;
+}
+@keyframes flashlight-sweep {
+    0%   { transform: translate(-18%, -8%); }
+    50%  { transform: translate(6%, 10%); }
+    100% { transform: translate(18%, -6%); }
+}
