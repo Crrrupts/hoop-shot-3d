@@ -24,6 +24,15 @@ const Camera = (function () {
     let overviewYaw = 0;                // radians
     let overviewZoom = 1;               // 0.6 .. 1.4 of the default distance
     const OVERVIEW_ZOOM = [0.6, 1.4];
+    // HORSE free look: drag the mouse to turn the view any way (all the way
+    // around, up at the ceiling, down at the floor). It stays where you leave it
+    // so you can walk around looking; Space (to shoot) or Tab snaps it back.
+    let lookYaw = 0, lookPitch = 0, lookDragging = false;
+    const PITCH_LIMIT = 1.5;
+    function horseLooking() {
+        return typeof Horse !== 'undefined' && Horse.active() && Horse.cameraMode() === 'shooter';
+    }
+    function resetLook() { lookYaw = 0; lookPitch = 0; }
     function horseOverview() {
         return typeof Horse !== 'undefined' && Horse.active() && Horse.cameraMode() === 'overview';
     }
@@ -36,6 +45,7 @@ const Camera = (function () {
     // { charging, power } from input.js (for the push-in and the Heckler shake).
     function makeRig(getShooter, getInput) {
         const rig = { eye: [0, 2.6, 7], at: [0, 2.8, 0], up: [0, 1, 0], fov: FOV, near: NEAR, far: FAR };
+        const eyeS = rig.eye.slice(), atS = rig.at.slice();      // the smoothed view, before any free look
 
         // Behind the shooter, looking at the rim
         function shooterView() {
@@ -97,10 +107,24 @@ const Camera = (function () {
                 : m === 1 ? followView() : m === 2 ? orbitView() : shooterView();
             const k = 1 - Math.exp(-SMOOTH * dt);
             for (let i = 0; i < 3; i++) {
-                rig.eye[i] += (target.eye[i] - rig.eye[i]) * k;
-                rig.at[i] += (target.at[i] - rig.at[i]) * k;
+                eyeS[i] += (target.eye[i] - eyeS[i]) * k;
+                atS[i] += (target.at[i] - atS[i]) * k;
             }
             const input = getInput();
+            // HORSE free look turns the view around the eye; a shot always aims straight
+            const mine = getShooter === rigs0Shooter;
+            if (mine && input.charging) resetLook();
+            const turn = mine && Game.state.horse && (lookYaw || lookPitch);
+            for (let i = 0; i < 3; i++) { rig.eye[i] = eyeS[i]; rig.at[i] = atS[i]; }
+            if (turn) {
+                const fx = atS[0] - eyeS[0], fy = atS[1] - eyeS[1], fz = atS[2] - eyeS[2];
+                const len = Math.hypot(fx, fy, fz) || 1;
+                const yaw = Math.atan2(fx, fz) + lookYaw;
+                const pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, Math.asin(fy / len) + lookPitch));
+                rig.at[0] = eyeS[0] + Math.cos(pitch) * Math.sin(yaw) * len;
+                rig.at[1] = eyeS[1] + Math.sin(pitch) * len;
+                rig.at[2] = eyeS[2] + Math.cos(pitch) * Math.cos(yaw) * len;
+            }
             // Heckler power-up: a loud fan shakes the camera (only while charging a shot)
             if (Game.state.mode === 'playing' && PowerUps.has(getShooter(), 'heckler') && input.charging) {
                 for (let i = 0; i < 3; i++) rig.at[i] += (Math.random() - 0.5) * 0.12;
@@ -143,12 +167,24 @@ const Camera = (function () {
     // Mouse drag spins the orbit view (only while it is active) and turns the
     // HORSE overview; the wheel zooms the overview.
     const canvas = document.getElementById('game-canvas');
-    let lastX = 0;
+    let lastX = 0, lastY = 0;
     canvas.addEventListener('mousedown', (e) => {
         if (mode() === 2 || horseOverview()) { orbitDragging = true; lastX = e.clientX; }
+        else if (horseLooking() && !(typeof charging !== 'undefined' && charging)) { lookDragging = true; lastX = e.clientX; lastY = e.clientY; }
     });
-    window.addEventListener('mouseup', () => { orbitDragging = false; });
+    window.addEventListener('mouseup', () => { orbitDragging = false; lookDragging = false; });
+    window.addEventListener('keydown', (e) => {
+        if (e.code === 'Tab' || (e.code === 'Space' && !e.repeat)) resetLook();
+    });
     window.addEventListener('mousemove', (e) => {
+        if (lookDragging) {
+            const locked = !!document.pointerLockElement;
+            const dx = locked ? e.movementX : e.clientX - lastX, dy = locked ? e.movementY : e.clientY - lastY;
+            lastX = e.clientX; lastY = e.clientY;
+            lookYaw -= dx * 0.005;
+            lookPitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, lookPitch - dy * 0.005));
+            return;
+        }
         if (!orbitDragging) return;
         // under pointer lock (a match) clientX stands still: use the movement
         const moved = document.pointerLockElement ? e.movementX : e.clientX - lastX;
@@ -162,5 +198,5 @@ const Camera = (function () {
         overviewZoom = Math.max(OVERVIEW_ZOOM[0], Math.min(OVERVIEW_ZOOM[1], overviewZoom + (e.deltaY > 0 ? 0.1 : -0.1)));
     }, { passive: false });
 
-    return { FOV, NEAR, FAR, rigs, update, rivalView };
+    return { FOV, NEAR, FAR, rigs, update, rivalView, looking: () => lookDragging, resetLook };
 })();

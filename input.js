@@ -278,6 +278,7 @@ function mirrorIfReversed() {
 }
 
 document.addEventListener('mousemove', (e) => {
+    if (typeof Camera !== 'undefined' && Camera.looking()) return;      // HORSE: dragging to look around, not aiming
     const rect = gameCanvas.getBoundingClientRect();
     // The stage may be scaled up or down to fit the window. Mouse movement is
     // in screen pixels, so divide by the scale to move the crosshair the same

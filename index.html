@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <title>Hoop Shot 3D</title>
     <meta name="claude:search" content="Hoop Shot 3D is a browser basketball shooting game drawn in WebGL. You aim with the mouse, hold Space to charge a power meter and let go to shoot, in a timed race against a rival, a two-player versus, a campaign, daily challenges, or HORSE on a full court with trick shots, a shot clock and a CPU or a friend at the same keyboard. It looks like a small 3D arcade basketball game with sabotage power-up cards.">
-    <link rel="stylesheet" href="style.css?v=202612092023">
+    <link rel="stylesheet" href="style.css?v=202612102205">
 </head>
 
 <body>
@@ -302,8 +302,7 @@
             <button id="btn-versus" class="spot" style="left: 172px; top: 290px"><b>Multiplayer</b><span>Co-op, local or online</span></button>
             <button id="btn-quick" class="spot" style="left: 400px; top: 382px"><b>Quick Match</b><span>One race, your court</span></button>
             <button id="btn-daily" class="spot" style="left: 628px; top: 290px"><b>Daily Challenge</b><span>Today's, or a friend's code</span></button>
-            <button id="btn-horse" class="spot" style="left: 400px; top: 292px"><b>HORSE</b><span>Copy the shot or take a letter</span></button>
-            <button id="btn-minigames" class="spot" style="left: 684px; top: 132px"><b>Minigames</b><span>3-Point Contest</span></button>
+            <button id="btn-minigames" class="spot" style="left: 684px; top: 132px"><b>Minigames</b><span>HORSE, 3-Point Contest</span></button>
             <div class="logo">
                 <h1>Hoop Shot 3D</h1>
                 <p>Most points in 2 minutes wins</p>
@@ -438,13 +437,13 @@
                 <tr><td>Walk</td><td>W A S D (keep walking while you charge for a shot on the run)</td></tr>
                 <tr><td>Aim</td><td>Mouse &middot; drag to turn the overview, wheel to zoom</td></tr>
                 <tr><td>Shoot</td><td>Hold Space, let go &middot; 45 s on the clock</td></tr>
-                <tr><td>View</td><td>Tab overview on / off</td></tr>
+                <tr><td>View</td><td>Tab overview on / off &middot; drag the mouse to look any way around (Space or Tab snaps it back)</td></tr>
                 <tr><td>Call a shot type</td><td>B bank &middot; F floor bounce (hold F as you let go) &middot; G swish &middot; X off the wall (same key again clears)</td></tr>
                 <tr><td>Add a condition (two at most)</td><td>1 blind meter &middot; 2 moving hoop &middot; 3 fog &middot; 4 on the run &middot; 5 mirror &middot; 6 inverted</td></tr>
             </table>
             <p class="small">Pick the type before you shoot or it counts as any shot. The ball has to go in the called way: a bank that swishes is a miss.</p>
             <button id="horse-play" class="big">Play</button>
-            <button class="back-btn">Back</button>
+            <button class="back-btn" data-back="minigames">Back</button>
         </div>
 
         <div class="screen" id="screen-campaign">
@@ -499,6 +498,11 @@
 
         <div class="screen" id="screen-minigames">
             <h2>Minigames</h2>
+            <div class="minigame" id="minigame-horse">
+                <h3>HORSE</h3>
+                <p>Call a shot, make it, and the other player has to match it from the same place or take a letter. Walk anywhere on a full court, call bank, floor, swish or wall shots, and stack conditions on top.</p>
+                <button id="btn-horse" class="big">Set up HORSE</button>
+            </div>
             <div class="minigame" id="minigame-threes">
                 <h3>3-Point Contest</h3>
                 <p>Six shooters, one rack at a time. Everyone shoots 5 racks of 5 balls from a step behind the 3-point line, 60 seconds each. A make is worth 1. The last ball on every rack is a money ball worth 2, and every ball on your money rack is worth 2, so 34 is a perfect round. The top 3 of round 1 shoot the final; the best final score wins.</p>
@@ -737,40 +741,40 @@
     </script>
 
     <!-- Class libraries (Edward Angel): matrix/vector math and shader loading -->
-    <script src="Common/MV.js?v=202612092023"></script>
-    <script src="Common/initShaders.js?v=202612092023"></script>
+    <script src="Common/MV.js?v=202612102205"></script>
+    <script src="Common/initShaders.js?v=202612102205"></script>
 
     <!-- Game code -->
-    <script src="courts.js?v=202612092023"></script>
-    <script src="layout.js?v=202612092023"></script>
-    <script src="ui.js?v=202612092023"></script>
-    <script src="input.js?v=202612092023"></script>
-    <script src="physics.js?v=202612092023"></script>
-    <script src="powerups.js?v=202612092023"></script>
-    <script src="cards.js?v=202612092023"></script>
-    <script src="campaign.js?v=202612092023"></script>
-    <script src="leaderboards.js?v=202612092023"></script>
-    <script src="challenges.js?v=202612092023"></script>
-    <script src="modifiers.js?v=202612092023"></script>
-    <script src="arena.js?v=202612092023"></script>
-    <script src="horse.js?v=202612092023"></script>
-    <script src="game.js?v=202612092023"></script>
-    <script src="shooter.js?v=202612092023"></script>
-    <script src="sounds/list.js?v=202612092023"></script>
-    <script src="audio.js?v=202612092023"></script>
-    <script src="effects.js?v=202612092023"></script>
-    <script src="crowd.js?v=202612092023"></script>
-    <script src="camera.js?v=202612092023"></script>
-    <script src="geometry.js?v=202612092023"></script>
-    <script src="textures.js?v=202612092023"></script>
-    <script src="renderer.js?v=202612092023"></script>
-    <script src="replay.js?v=202612092023"></script>
-    <script src="tournament.js?v=202612092023"></script>
-    <script src="net.js?v=202612092023"></script>
-    <script src="online.js?v=202612092023"></script>
-    <script src="menus.js?v=202612092023"></script>
-    <script src="settings.js?v=202612092023"></script>
-    <script src="main.js?v=202612092023"></script>
+    <script src="courts.js?v=202612102205"></script>
+    <script src="layout.js?v=202612102205"></script>
+    <script src="ui.js?v=202612102205"></script>
+    <script src="input.js?v=202612102205"></script>
+    <script src="physics.js?v=202612102205"></script>
+    <script src="powerups.js?v=202612102205"></script>
+    <script src="cards.js?v=202612102205"></script>
+    <script src="campaign.js?v=202612102205"></script>
+    <script src="leaderboards.js?v=202612102205"></script>
+    <script src="challenges.js?v=202612102205"></script>
+    <script src="modifiers.js?v=202612102205"></script>
+    <script src="arena.js?v=202612102205"></script>
+    <script src="horse.js?v=202612102205"></script>
+    <script src="game.js?v=202612102205"></script>
+    <script src="shooter.js?v=202612102205"></script>
+    <script src="sounds/list.js?v=202612102205"></script>
+    <script src="audio.js?v=202612102205"></script>
+    <script src="effects.js?v=202612102205"></script>
+    <script src="crowd.js?v=202612102205"></script>
+    <script src="camera.js?v=202612102205"></script>
+    <script src="geometry.js?v=202612102205"></script>
+    <script src="textures.js?v=202612102205"></script>
+    <script src="renderer.js?v=202612102205"></script>
+    <script src="replay.js?v=202612102205"></script>
+    <script src="tournament.js?v=202612102205"></script>
+    <script src="net.js?v=202612102205"></script>
+    <script src="online.js?v=202612102205"></script>
+    <script src="menus.js?v=202612102205"></script>
+    <script src="settings.js?v=202612102205"></script>
+    <script src="main.js?v=202612102205"></script>
 </body>
 
 </html>

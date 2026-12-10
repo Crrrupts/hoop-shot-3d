@@ -749,6 +749,32 @@
         });
         drawMesh(meshes.disc);
         popMatrix();
+        drawBeacon(view);
+    }
+
+    // HORSE: a tall beam of light over the marker, seen from anywhere on the court
+    // (so you can find the spot while looking around). It shines green and wider
+    // once the copier stands inside the ring.
+    function drawBeacon(view) {
+        const t = performance.now() / 1000;
+        const on = view.inMarker, pulse = 0.5 + 0.5 * Math.sin(t * (on ? 6 : 3));
+        const color = on ? [0.35, 1, 0.5] : [1, 0.85, 0.3];
+        const width = on ? 0.42 : 0.28, height = on ? 9 : 7, steps = 5;
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE);                 // light adds up instead of covering
+        for (let i = 0; i < steps; i++) {
+            const h = height / steps, fade = 1 - i / steps;
+            const alpha = (on ? 0.2 : 0.16) * fade * (0.75 + 0.25 * pulse);
+            for (let k = 0; k < 2; k++) {                   // two crossed boxes make a star from every side
+                pushMatrix();
+                transform(translate(view.marker[0], Arena.standHeight(view.marker[0], view.marker[1]) + h * (i + 0.5), view.marker[1]));
+                transform(rotateY(k * 45));
+                transform(scalem(width * (1 - 0.12 * i), h, width * (1 - 0.12 * i)));
+                setMaterial({ color: color, unlit: true, alpha: alpha });
+                drawMesh(meshes.cube);
+                popMatrix();
+            }
+        }
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     }
 
     // ---------- Arena or sky (inverted box) and floor ----------

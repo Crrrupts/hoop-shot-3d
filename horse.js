@@ -277,6 +277,8 @@ const Horse = (function () {
     function startTurn() {
         const m = ctl.match;
         ctl.turn = { clock: CLOCK, cam: 'overview', lastTick: 0 };
+        ctl.wasInMarker = false;
+        if (typeof Camera !== 'undefined') Camera.resetLook();      // a new turn starts from the overview
         ctl.cpu = m && m.phase !== 'over' && isCpu(activeIndex())
             ? { state: 'think', timer: CPU_THINK, target: null }
             : { state: 'idle', timer: 0, target: null };
@@ -406,6 +408,10 @@ const Horse = (function () {
         keepConditions(shooter);
         if (!isCpu(who)) walk(shooter, dt);
         else cpuStep(shooter, dt);
+        // a chime the moment a person steps into the marker (the beacon turns green too)
+        const inNow = ctl.match.phase === 'copy' && !!ctl.match.marker && !isCpu(who) && insideMarker(shooter.pos, ctl.match.marker);
+        if (inNow && !ctl.wasInMarker && typeof window !== 'undefined' && window.playSound) window.playSound('chime', { streak: 2 });
+        ctl.wasInMarker = inNow;
         // the shot clock runs until the ball leaves the hands
         if (!ctl.pendingBall && ctl.match.phase !== 'over') {
             ctl.turn.clock -= dt;
