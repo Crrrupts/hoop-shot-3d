@@ -30,6 +30,18 @@ The game fills the browser window and keeps its 4:3 shape; Fullscreen is in Sett
 
 Mouse: move the crosshair (on the rim = perfect aim; it jumps to a new spot near the rim after each shot, so aim again; the game keeps the mouse inside itself while you play, press Esc to free it, click the game to lock it again) | hold Space: charge power, release to shoot | C: change camera | R: restart | Esc or P: pause. A / D change spot in the Sandbox only; in a match the game moves you. The Orbit camera swings in front of the hoop from corner to corner (never behind it); drag the mouse to turn it. On a power-up pick: click a card, or Left arrow / 1 for the left card and Right arrow / 2 for the right card.
 
+## Features
+- 3D basketball race against an AI rival: 2-minute matches with overtime, rapid fire (several balls in the air), 5 shooting spots, streak tiers (Heating Up, On Fire, Inferno), a fan meter and a money spot.
+- Graphics: our own geometry, Phong lighting with spotlights, textures painted in code, a matrix-stack hierarchy for the hoop and the 3D shooter, blending (fog, reflections, particles), soft shadows and weather (rain, snow, wind).
+- Physics: real basketball sizes, a fixed 240 Hz step, collisions with the floor, backboard, pole and rim, and basket detection.
+- 3 cameras (Shooter, Ball Follow, Orbit), split screen for two players, and an inset view of the rival's hoop.
+- Modes: Campaign (7 courts with bosses, stars, gold and chests), Quick Match, Sandbox, Daily Challenge with challenge codes, the 3-Point Contest minigame, and Multiplayer (Co-op on one computer, Local multiplayer with a room code, Online multiplayer).
+- 80 power-up cards (10 boosts and 10 sabotages per rarity) and 10 match modifiers.
+- Card collection (ball skins and gear), player customization, leaderboards, post-game stats and instant replays.
+- Real sound recordings, menu music and a Settings screen (volumes, difficulty, sensitivity, camera, shake, FPS counter, fullscreen).
+
+The sections below give the details.
+
 ## Modes
 - **Campaign** (main mode): 7 stages, one per court, easiest to hardest. Each is a race against that court's boss, who has a twist (listed on the campaign screen). A win earns 1–3 stars (win, win by 10+, win without picking a sabotage), gold and a chest, and unlocks the next stage. The first stage starts with an 8-step tutorial (aiming and the power bar, the moving green zone, 5 shots per spot, the money spot, rapid fire and streaks, the fan meter, the 15-second pick and the skip bonus), then a normal 2-minute race against Coach. The race is scripted to stay within 10 points so it always goes to overtime, where you are offered a mythic card and Coach stops scoring, so you win.
 - **Quick Match**: pick any court; Difficulty (in Settings) sets the rival.
