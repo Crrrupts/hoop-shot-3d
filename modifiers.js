@@ -17,7 +17,7 @@
 
 const Modifiers = (function () {
 
-    // Justin's 10 modifiers (docs/powerups-v2.md). Most are checked in game.js
+    // Justin's 10 modifiers (9 active) (docs/powerups-v2.md). Most are checked in game.js
     // with hasMod('id'); a few also have a start().
     const LIST = [
         { id: 'permanent', name: 'Permanent Power-ups',
@@ -37,7 +37,7 @@ const Modifiers = (function () {
           text: 'Every pick shows 4 cards and you take 2' },
         { id: 'crunch',    name: 'Crunch Time',
           text: 'Always 1 minute of overtime, with a free legendary at its start and at 30s' },
-        { id: 'rightwrong', name: 'Right Is Wrong',
+        { id: 'rightwrong', name: 'Right Is Wrong', off: true,   // turned off by Justin (12/10)
           text: 'Misses count as makes and makes count as misses' },
         { id: 'chance',    name: 'Take a Chance',
           text: 'Reroll a card: a higher rarity, or you lose it' }
@@ -57,14 +57,18 @@ const Modifiers = (function () {
         return SHOW_AT.length;
     }
 
-    // Choose the modifier itself (every one in the list is equally likely for now)
+    // Modifiers that can come up. A modifier marked off: true stays in the
+    // list (its code still works, and tests can force it) but is never rolled.
+    const ACTIVE = LIST.filter((m) => !m.off);
+
+    // Choose the modifier itself (every active one is equally likely)
     function roll(random) {
-        return LIST[Math.floor(random() * LIST.length)];
+        return ACTIVE[Math.floor(random() * ACTIVE.length)];
     }
 
     function byId(id) { return LIST.find((m) => m.id === id); }
 
-    return { LIST, SHOW_AT, rollShowAt, roll, byId };
+    return { LIST, ACTIVE, SHOW_AT, rollShowAt, roll, byId };
 })();
 
 if (typeof module !== 'undefined') module.exports = Modifiers;
