@@ -15,6 +15,10 @@ const GameAudio = (function () {
     let muted = false;
     let volume = 1;                 // the Sound effects setting, 0-1 (settings.js)
     const LOUDNESS = 0.5;           // the master level at 100%
+    // Ears hear loudness on a log scale, so a slider that scaled the sound in a
+    // straight line hardly seemed to change it until near the bottom. Squaring
+    // the slider makes 50% about a quarter as loud (-12 dB) and 10% about -40 dB.
+    const curve = (v) => v * v;
     const files = {};               // name -> the decoded sound files for it (when the team supplies them)
     const lastPlayed = {};          // name -> when it last played (to skip pile-ups)
     let played = 0;                 // how many sounds have started (used by the tests)
@@ -25,7 +29,7 @@ const GameAudio = (function () {
         if (!AudioContext) return false;
         context = new AudioContext();
         master = context.createGain();
-        master.gain.value = muted ? 0 : LOUDNESS * volume;
+        master.gain.value = muted ? 0 : LOUDNESS * curve(volume);
         master.connect(context.destination);
         makeNoise();
         loadFiles();
@@ -193,7 +197,7 @@ const GameAudio = (function () {
 
     function setMuted(on) {
         muted = on;
-        if (master) master.gain.value = muted ? 0 : LOUDNESS * volume;
+        if (master) master.gain.value = muted ? 0 : LOUDNESS * curve(volume);
     }
     // The Sound effects slider in Settings (0-1; 0 is off)
     function setVolume(v) {
@@ -235,7 +239,7 @@ const GameAudio = (function () {
         lastMusicTime = now;
         const which = mode === 'playing' || mode === 'picking' || mode === 'paused' ? 'game' : 'menu';
         // (the normal match music drops under the last-10-seconds music)
-        const loudness = (mode === 'paused' ? MUSIC_VOLUME.paused : MUSIC_VOLUME[which]) * musicVolume * (suspense ? 0.2 : 1);
+        const loudness = (mode === 'paused' ? MUSIC_VOLUME.paused : MUSIC_VOLUME[which]) * curve(musicVolume) * (suspense ? 0.2 : 1);
         for (const name of ['menu', 'game']) {
             const audio = trackFor(name);
             if (!audio) continue;
@@ -270,7 +274,7 @@ const GameAudio = (function () {
         const p0 = 1 - secondsLeft / SUSPENSE_SECONDS;          // how far in it starts (0 = 10 s left)
         const out = context.createGain();
         out.gain.setValueAtTime(0.0001, t0);
-        out.gain.exponentialRampToValueAtTime(SUSPENSE_LOUDNESS * Math.max(0.001, musicVolume), t0 + 0.4);
+        out.gain.exponentialRampToValueAtTime(SUSPENSE_LOUDNESS * Math.max(0.001, curve(musicVolume)), t0 + 0.4);
         out.connect(context.destination);
         const sources = [];
         // the drone: two low saws a hair apart (a slow beat) and a fifth, through a filter that opens
@@ -364,11 +368,16 @@ const GameAudio = (function () {
         const want = on && secondsLeft > 0.05 && secondsLeft <= SUSPENSE_SECONDS && musicVolume > 0 && unlocked;
         if (want && !suspense) startSuspense(secondsLeft);
         else if (!want && suspense) stopSuspense(secondsLeft <= 0.05 ? 0.06 : 0.3);   // cut at the buzzer, fade otherwise
-        else if (suspense) suspense.out.gain.setTargetAtTime(SUSPENSE_LOUDNESS * Math.max(0.001, musicVolume), context.currentTime, 0.1);
+        else if (suspense) suspense.out.gain.setTargetAtTime(SUSPENSE_LOUDNESS * Math.max(0.001, curve(musicVolume)), context.currentTime, 0.1);
     }
     function setMusicVolume(v) {
         musicVolume = Math.max(0, Math.min(1, v));
         musicOn = musicVolume > 0;
+        // 0 is off at once (no fade): stop the tracks and the last-10-seconds music now
+        if (!musicOn) {
+            for (const name of Object.keys(tracks)) { tracks[name].volume = 0; tracks[name].pause(); }
+            if (suspense) stopSuspense(0.06);
+        }
     }
 
     return {

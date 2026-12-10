@@ -4,6 +4,10 @@ A 3D basketball shooting game built in WebGL for CMPSC 457.
 
 **Play it online: https://crrrupts.github.io/hoop-shot-3d/** (GitHub Pages, built from `main`; every push to `main` updates it).
 
+**Demo video: https://youtu.be/p4LFKi5_B-g**
+
+**Final report (PDF):** [submission/Hoop-Shot-3D-Final-Report.pdf](submission/Hoop-Shot-3D-Final-Report.pdf) · **AI Use Log (PDF):** [submission/Hoop-Shot-3D-AI-Use-Log.pdf](submission/Hoop-Shot-3D-AI-Use-Log.pdf) · **Slides (PDF):** [submission/Hoop-Shot-3D-Final-Presentation.pdf](submission/Hoop-Shot-3D-Final-Presentation.pdf)
+
 Aim with the mouse, hold Space to charge, release to shoot. Race an AI rival who shoots at their own hoop: most points in 2 minutes wins.
 
 ## Team
@@ -30,6 +34,18 @@ The game fills the browser window and keeps its 4:3 shape; Fullscreen is in Sett
 
 Mouse: move the crosshair (on the rim = perfect aim; it jumps to a new spot near the rim after each shot, so aim again; the game keeps the mouse inside itself while you play, press Esc to free it, click the game to lock it again) | hold Space: charge power, release to shoot | C: change camera | R: restart | Esc or P: pause. A / D change spot in the Sandbox only; in a match the game moves you. The Orbit camera swings in front of the hoop from corner to corner (never behind it); drag the mouse to turn it. On a power-up pick: click a card, or Left arrow / 1 for the left card and Right arrow / 2 for the right card.
 
+## Features
+- 3D basketball race against an AI rival: 2-minute matches with overtime, rapid fire (several balls in the air), 5 shooting spots, streak tiers (Heating Up, On Fire, Inferno), a fan meter and a money spot.
+- Graphics: our own geometry, Phong lighting with spotlights, textures painted in code, a matrix-stack hierarchy for the hoop and the 3D shooter, blending (fog, reflections, particles), soft shadows and weather (rain, snow, wind).
+- Physics: real basketball sizes, a fixed 240 Hz step, collisions with the floor, backboard, pole and rim, and basket detection.
+- 3 cameras (Shooter, Ball Follow, Orbit), split screen for two players, and an inset view of the rival's hoop.
+- Modes: Campaign (7 courts with bosses, stars, gold and chests), Quick Match, Sandbox, Daily Challenge with challenge codes, the 3-Point Contest and HORSE minigames, and Multiplayer (Co-op on one computer, Local multiplayer with a room code, Online multiplayer).
+- 80 power-up cards (10 boosts and 10 sabotages per rarity) and 10 match modifiers.
+- Card collection (ball skins and gear), player customization, leaderboards, post-game stats and instant replays.
+- Real sound recordings, menu music and a Settings screen (volumes, difficulty, sensitivity, camera, shake, FPS counter, fullscreen).
+
+The sections below give the details.
+
 ## Modes
 - **Campaign** (main mode): 7 stages, one per court, easiest to hardest. Each is a race against that court's boss, who has a twist (listed on the campaign screen). A win earns 1–3 stars (win, win by 10+, win without picking a sabotage), gold and a chest, and unlocks the next stage. The first stage starts with an 8-step tutorial (aiming and the power bar, the moving green zone, 5 shots per spot, the money spot, rapid fire and streaks, the fan meter, the 15-second pick and the skip bonus), then a normal 2-minute race against Coach. The race is scripted to stay within 10 points so it always goes to overtime, where you are offered a mythic card and Coach stops scoring, so you win.
 - **Quick Match**: pick any court; Difficulty (in Settings) sets the rival.
@@ -51,6 +67,7 @@ Mouse: move the crosshair (on the rim = perfect aim; it jumps to a new spot near
 - **Instant replay**: a buzzer-beater or a late game-winner replays full screen in slow motion from a low camera beside the hoop before the result screen (any key or click skips). A swished corner three replays in the small view in the corner while the game goes on (X skips), so replays never pause the game or use up the clock.
 - **Match modifier** (Quick Match and Multiplayer, never the campaign): at one of the first four picks (chosen secretly at the start: pick 1 15%, pick 2 50%, pick 3 20%, pick 4 15%; Justin can change these in `Modifiers.SHOW_AT`) a third reel spins above the cards and lands on a modifier that applies to both players for the rest of the game; its name and effect stay at the bottom of the screen. There are 10: Permanent Power-ups, Bank Night, Legend Night, Streak, No Green, Hot Crowd, Double (4 cards, take 2), Crunch Time, Right Is Wrong and Take a Chance (reroll a card: higher rarity or lose it). They are in `modifiers.js`.
 - **Minigames** (main menu): side games with their own rules.
+- **HORSE** (Minigames): copy the shot or take a letter, on a full court with stands (`horse.js`, `arena.js`). One player (you or the CPU, or two people on one keyboard) sets a shot; if it goes in, the other has to make the same kind of shot from the same place (stand inside the glowing marker; a tall beam of light shows where it is, gold from far away and green once you are on it) or take a letter. Five letters (H-O-R-S-E) lose. Walk with W A S D, press Tab for the overview, and drag the mouse to look any way around (Space or Tab snaps the view back). The setter can call a shot type, B bank, F floor bounce (hold F as you let go), G swish or X off the wall, and add up to two conditions (1 blind meter, 2 moving hoop, 3 fog, 4 on the run, 5 mirror, 6 inverted). The ball has to go in the called way. 45-second shot clock; the meter follows the distance. `node tests/horse.test.js` checks that the floor, wall, bank and swish shots are accepted when made as called and rejected otherwise.
 - **3-Point Contest**: a contest of 6 shooters: 1 to 6 people taking turns on one computer, each typing a name and picking a money rack, with AI shooters in the open places (just you and 5 AI shooters, up to 6 people and none). A blank name becomes "Player 2" and so on, and the same name twice gets a number; the names are remembered for next time. Each shooter in turn shoots 5 racks of 5 balls (left corner, left wing, top, right wing, right corner) with 60 seconds on the clock. A make is worth 1; the last ball on each rack is a money ball worth 2, and every ball on the shooter's chosen money rack is worth 2, so 34 is a perfect round. In round 1 everyone shoots; the top 3 go to the final and the bottom 3 are out. The final is shot again from 0, the round-1 leader last, and the best final score wins. Ties go to more makes, then a coin flip.
     - Shooting from deep is harder: the racks are a step behind the 3-point line (6.3 m, the top 6.5 m), so the green window sits high on the meter (about 83-93% power), the meter fills 10% faster and the crosshair sways a little. No power-ups, gear, crowd swings, streak bonus points or overtime, and no restarting a turn.
     - The AI shooters are rolled at random each contest: cold shooters (24-36% of balls, about 9 points a round), good shooters (40-52%, about 15) and sharpshooters (56-68%, about 21), each a little hot or cold on each rack, steadier or shakier on balls worth 2, and quicker or slower (a slow one can run out of time). There is always at least one cold shooter and one sharpshooter; the Difficulty slider makes the field weaker or stronger. Each has a made-up name, its own jersey and a random money rack.
