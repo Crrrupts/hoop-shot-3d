@@ -4,6 +4,8 @@ A 3D basketball shooting game built in WebGL for CMPSC 457.
 
 **Play it online: https://crrrupts.github.io/hoop-shot-3d/** (GitHub Pages, built from `main`; every push to `main` updates it).
 
+**Demo video: https://youtu.be/p4LFKi5_B-g**
+
 Aim with the mouse, hold Space to charge, release to shoot. Race an AI rival who shoots at their own hoop: most points in 2 minutes wins.
 
 ## Team
