@@ -17,7 +17,7 @@
 
 const Modifiers = (function () {
 
-    // Justin's 10 modifiers (9 active) (docs/powerups-v2.md). Most are checked in game.js
+    // Justin's 10 modifiers (docs/powerups-v2.md). Most are checked in game.js
     // with hasMod('id'); a few also have a start().
     const LIST = [
         { id: 'permanent', name: 'Permanent Power-ups',
@@ -37,7 +37,7 @@ const Modifiers = (function () {
           text: 'Every pick shows 4 cards and you take 2' },
         { id: 'crunch',    name: 'Crunch Time',
           text: 'Always 1 minute of overtime, with a free legendary at its start and at 30s' },
-        { id: 'rightwrong', name: 'Right Is Wrong', off: true,   // turned off by Justin (12/10)
+        { id: 'rightwrong', name: 'Right Is Wrong',
           text: 'Misses count as makes and makes count as misses' },
         { id: 'chance',    name: 'Take a Chance',
           text: 'Reroll a card: a higher rarity, or you lose it' }
